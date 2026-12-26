@@ -73,3 +73,28 @@ cp .env.example .env
 # Edit .env dan isi GEMINI_API_KEY
 node --env-file=.env server/index.mjs
 ```
+
+## Versi Flutter Native Android (`flutter_app/`)
+
+Pada branch **`feat/flutter-archery-tracker`**, aplikasi tersedia dalam bentuk **Flutter/Dart native penuh** dengan:
+
+- **Application / Package ID:** `id.adhikka.keman.tracker`
+- **Label Aplikasi:** `Keman Tracker` (ikon adaptif vektor busur kuningan)
+- **Kompatibilitas penuh** dengan skema CSV 10 kolom, Backup JSON, `assets/sample-archery-log.csv`, dan backend Node.js `POST /api/tracker-insight`.
+- **Keamanan:** Tidak menyimpan `GEMINI_API_KEY` di dalam APK; `android:allowBackup="false"`; endpoint AI remote wajib HTTPS (`http://` hanya untuk localhost/emulator).
+- **Fitur Android:** Penyimpanan lokal via `shared_preferences`, Export CSV & Backup JSON via Share Sheet (`share_plus`), Import CSV via SAF picker (`file_picker`), serta tampilan adaptif **Galaxy S26 Plus** (portrait) dan **Samsung DeX** (`≥ 900dp` 2 kolom + pintasan `Ctrl+Enter`).
+
+### Pengujian & Build APK
+
+```bash
+cd flutter_app
+
+# Analisis statis & pengujian unit/widget
+flutter analyze
+flutter test
+
+# Build debug APK (siap di-install / sideload ke Galaxy S26+)
+flutter build apk --debug
+# Output: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+```
+

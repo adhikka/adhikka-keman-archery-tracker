@@ -1,0 +1,66 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/archery_session.dart';
+
+const String storageKeyEntries = 'keman_archery_tracker_v1';
+const String storageKeyBackendUrl = 'keman_ai_backend_url_v1';
+
+class StorageService {
+  StorageService([this._prefs]);
+
+  SharedPreferences? _prefs;
+
+  Future<SharedPreferences> _ensurePrefs() async {
+    return _prefs ??= await SharedPreferences.getInstance();
+  }
+
+  Future<List<ArcherySession>> loadEntries() async {
+    try {
+      final prefs = await _ensurePrefs();
+      final raw = prefs.getString(storageKeyEntries);
+      if (raw == null || raw.trim().isEmpty) {
+        return <ArcherySession>[];
+      }
+      final decoded = jsonDecode(raw);
+      final list = switch (decoded) {
+        List<dynamic> l => l,
+        Map<String, dynamic> m when m['entries'] is List<dynamic> =>
+          m['entries'] as List<dynamic>,
+        _ => <dynamic>[],
+      };
+
+      return list
+          .whereType<Map<dynamic, dynamic>>()
+          .map((item) => ArcherySession.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+    } catch (_) {
+      return <ArcherySession>[];
+    }
+  }
+
+  Future<void> saveEntries(List<ArcherySession> entries) async {
+    final prefs = await _ensurePrefs();
+    final payload = <String, dynamic>{
+      'schemaVersion': 1,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      'entries': entries.map((e) => e.toJson()).toList(),
+    };
+    await prefs.setString(storageKeyEntries, jsonEncode(payload));
+  }
+
+  Future<String> loadBackendUrl() async {
+    try {
+      final prefs = await _ensurePrefs();
+      return (prefs.getString(storageKeyBackendUrl) ?? '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<void> saveBackendUrl(String url) async {
+    final prefs = await _ensurePrefs();
+    await prefs.setString(storageKeyBackendUrl, url.trim());
+  }
+}
