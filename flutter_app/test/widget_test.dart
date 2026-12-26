@@ -45,6 +45,14 @@ void main() {
     expect(find.textContaining('192.168.1.5:8080'), findsNothing);
     expect(find.textContaining('sk-test1234567890abcdef'), findsNothing);
 
+    // Pastikan Grafik Tren Latihan berada tepat di bawah Riwayat Latihan & di atas AI Insight (Aman)
+    final historyY = tester.getTopLeft(find.text('Riwayat Latihan')).dy;
+    final trendY = tester.getTopLeft(find.text('Grafik Tren Latihan')).dy;
+    final aiY = tester.getTopLeft(find.text('AI Insight (Aman)')).dy;
+    expect(trendY, greaterThan(historyY));
+    expect(aiY, greaterThan(trendY));
+    expect(find.text('48 pts'), findsWidgets);
+
     // Pastikan tombol Batal AI tidak muncul saat idle
     expect(find.text('Batal'), findsNothing);
 
@@ -56,5 +64,26 @@ void main() {
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
     expect(find.text('Konfirmasi Reset Harian'), findsNothing);
+  });
+
+  testWidgets('DeX wide layout places Grafik Tren Latihan below Riwayat Latihan without overflow', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(const KemanTrackerApp());
+    await tester.pumpAndSettle();
+
+    final historyY = tester.getTopLeft(find.text('Riwayat Latihan')).dy;
+    final trendY = tester.getTopLeft(find.text('Grafik Tren Latihan')).dy;
+    final aiY = tester.getTopLeft(find.text('AI Insight (Aman)')).dy;
+    expect(trendY, greaterThan(historyY));
+    expect(aiY, greaterThan(trendY));
   });
 }

@@ -10,6 +10,7 @@ import '../services/file_transfer_service.dart';
 import '../services/storage_service.dart';
 import '../theme/keman_theme.dart';
 import '../widgets/bow_mark.dart';
+import '../widgets/score_trend_card.dart';
 
 enum DateFilterMode { today, sevenDays, all, specificDate }
 
@@ -47,6 +48,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   String _formDateWib = getTodayWib();
   DateFilterMode _filterMode = DateFilterMode.all;
   String _filterDateWib = '';
+  String _trendDateWib = getTodayWib();
 
   List<ArcherySession> _entries = <ArcherySession>[];
   bool _isBootstrapping = true;
@@ -604,6 +606,16 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                                             const SizedBox(height: 16),
                                             _buildHistoryPanel(filtered),
                                             const SizedBox(height: 16),
+                                            ScoreTrendCard(
+                                              entries: _entries,
+                                              selectedDateWib: _trendDateWib,
+                                              onPickDate: () => _pickDate(
+                                                initialDateWib: _trendDateWib,
+                                                onPicked: (d) =>
+                                                    setState(() => _trendDateWib = d),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 16),
                                             _buildAiInsightPanel(csvReport, payloadBytes),
                                           ],
                                         ),
@@ -619,6 +631,16 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                                       _buildSummaryStrip(filtered, wide: false),
                                       const SizedBox(height: 16),
                                       _buildHistoryPanel(filtered),
+                                      const SizedBox(height: 16),
+                                      ScoreTrendCard(
+                                        entries: _entries,
+                                        selectedDateWib: _trendDateWib,
+                                        onPickDate: () => _pickDate(
+                                          initialDateWib: _trendDateWib,
+                                          onPicked: (d) =>
+                                              setState(() => _trendDateWib = d),
+                                        ),
+                                      ),
                                       const SizedBox(height: 16),
                                       _buildAiInsightPanel(csvReport, payloadBytes),
                                     ],
