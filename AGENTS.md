@@ -7,7 +7,7 @@ Dokumen ini adalah kontrak spesifikasi utama (*single source of truth*) untuk se
 | Branch | Tanggung Jawab | Isi Utama |
 | :--- | :--- | :--- |
 | **`main`** | Dokumentasi, kontrak agen, arsip rencana, dan konfigurasi bersama | `AGENTS.md`, `README.md`, `docs/plans/*.md`, `.env.example`, `.gitignore` |
-| **`feat/archery-tracker-mvp`** | Platform **Web** (frontend + backend Node.js) saja | `public/`, `server/`, `data/`, `test/`, `package.json`, `.env.example`, `.gitignore`, `README.md` |
+| **`feat/archery-tracker-mvp`** | Platform **Web** (frontend + backend Node.js + Docker) saja | `public/`, `server/`, `data/`, `test/`, `Dockerfile`, `.dockerignore`, `package.json`, `.env.example`, `.gitignore`, `README.md` |
 | **`feat/flutter-archery-tracker`** | Platform **Flutter native Android** saja | `flutter_app/`, `.github/workflows/build-apk.yml`, `.gitignore`, `README.md` |
 
 > **Aturan branch:** Jangan mencampur kode Web ke `feat/flutter-archery-tracker`, jangan mencampur kode Flutter ke `feat/archery-tracker-mvp`, dan jangan menyimpan source code platform di `main`.
@@ -21,9 +21,10 @@ Struktur kode per branch:
   - `public/js/csv-sanitizer.js` — skema CSV 10 kolom, parser/serializer RFC 4180, `sanitizeText()`, `sanitizeTrackerCsv()`, `exportEntriesToSanitizedCsv()`, `importCsvToEntries()`
   - `public/js/ai-client.js` — `requestTrackerInsight()`, `createTrackerInsightClient()`, timeout `AbortController`, anti *double-submit*
   - `public/js/storage.js` — persistensi `localStorage` (`keman_archery_tracker_v1`)
-- **Backend Node.js (`feat/archery-tracker-mvp`, zero-dependency ESM):**
-  - `server/index.mjs` — server statis + `/api/health` + `/sample-archery-log.csv` + mount `POST /api/tracker-insight` (default `HOST=127.0.0.1`, `PORT=3000`)
-  - `server/tracker-insight-route.mjs` — handler `handleTrackerInsightRequest()`
+- **Backend Node.js & Container (`feat/archery-tracker-mvp`, zero-dependency ESM):**
+  - `server/index.mjs` — server statis/API (`API_ONLY=false` default lokal, `API_ONLY=true` default Docker), `/api/health` (`{ ok, mode, mockEnabled, aiConfigured }`), `/sample-archery-log.csv`, mount `POST /api/tracker-insight`, graceful `SIGTERM`/`SIGINT` shutdown
+  - `server/tracker-insight-route.mjs` — handler `handleTrackerInsightRequest()`, `createRateLimiter()`, `extractClientIp()`, `buildMockInsight()`
+  - `Dockerfile`, `.dockerignore` — image produksi `node:22-alpine` non-root (`HOST=0.0.0.0`, `PORT=8080`, `API_ONLY=true`, `TRUST_PROXY=true`, `RATE_LIMIT_MAX=15`, `RATE_LIMIT_WINDOW_MS=60000`)
 - **Aplikasi Flutter Native Android (`feat/flutter-archery-tracker`, `flutter_app/`):**
   - Package / Application ID: `id.adhikka.keman.tracker` (`minSdk=24`, `targetSdk=36`, `compileSdk=36`, `android:allowBackup="false"`)
   - `lib/models/archery_session.dart`, `lib/services/csv_sanitizer.dart`, `lib/services/storage_service.dart` (`shared_preferences`: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`), `lib/services/ai_insight_client.dart`, `lib/services/file_transfer_service.dart` (`share_plus` & `file_picker`), `lib/screens/tracker_home_page.dart`, `lib/theme/keman_theme.dart`, `lib/widgets/bow_mark.dart`, `lib/widgets/score_trend_card.dart` (line chart `"Grafik Tren Latihan"` 7 hari dengan kontrol tunggal `"Pilih Tanggal"`, di bawah `"Riwayat Latihan"`)
@@ -32,7 +33,7 @@ Struktur kode per branch:
   - `data/sample-archery-log.csv` (`feat/archery-tracker-mvp`) & `flutter_app/assets/sample-archery-log.csv` (`feat/flutter-archery-tracker`) — 3 sesi dummy aman tanpa host, IP, kredensial, atau log internal
   - `.github/workflows/build-apk.yml` (`feat/flutter-archery-tracker`) — CI GitHub Actions untuk `flutter analyze`, `flutter test`, build `arm64-v8a` release APK & universal debug APK, serta publikasi ke GitHub Releases (`v1.0.0-apk`)
 - **Pengujian:**
-  - Web & Backend (`feat/archery-tracker-mvp`): `test/csv-sanitizer.test.mjs`, `test/ai-client.test.mjs`, `test/tracker-insight-route.test.mjs`
+  - Web & Backend (`feat/archery-tracker-mvp`): `test/csv-sanitizer.test.mjs`, `test/ai-client.test.mjs`, `test/tracker-insight-route.test.mjs`, `test/server.test.mjs`
   - Flutter/Dart (`feat/flutter-archery-tracker`): `flutter_app/test/csv_sanitizer_test.dart`, `flutter_app/test/ai_insight_client_test.dart`, `flutter_app/test/score_trend_card_test.dart`, `flutter_app/test/widget_test.dart`
 
 ## 2. Target Perangkat & Prinsip UX
@@ -92,13 +93,16 @@ entry_id,date_wib,module,title,metric_name,metric_value,unit,status,sanitized_fl
      - IPv4/IPv6 dengan port valid → `[REDACTED_IP_PORT]` (tanpa port → `[REDACTED_IP]`)
      - `hostname:port` (termasuk `localhost:3000`, tanpa memotong format jam seperti `14:30`) → `[REDACTED_HOST_PORT]`
    - Sanitasi ulang (*zero-trust*) wajib dilakukan baik di klien sebelum mengirim maupun di server sebelum meneruskan ke Gemini API.
-4. **Kontrak Backend `POST /api/tracker-insight` (`server/tracker-insight-route.mjs`):**
+4. **Kontrak Backend `POST /api/tracker-insight` (`server/tracker-insight-route.mjs` & `server/index.mjs`):**
    - Metode selain `POST` → `405` (`Allow: POST`).
+   - *Rate limiting* per IP (in-memory fixed window): default `RATE_LIMIT_MAX=15` dan `RATE_LIMIT_WINDOW_MS=60000` (`0` = nonaktif). Saat `TRUST_PROXY=true`, IP dibaca dari `Fly-Client-IP` lalu `X-Forwarded-For`; bila `false`, menggunakan `req.socket.remoteAddress`. Melampaui batas → `429` dengan header `Retry-After`, `X-RateLimit-Limit`, dan `X-RateLimit-Remaining`.
    - `Content-Type` harus mengandung `application/json` → `415` jika tidak.
    - Batas ukuran *body* maksimal **256 KB** (`256 * 1024` bytes), dicek dari header `Content-Length` maupun total byte stream → `413`.
    - Field wajib request JSON: `{ csv: string (non-empty), focus?: string (maks 200 char), dateFilter?: string, clientMeta?: object }`.
+   - **Mode Mock Opt-in (`AI_INSIGHT_MOCK=true`):** Jika diaktifkan (default `false`), mode ini **selalu mengesampingkan `GEMINI_API_KEY`** hingga dihapus/`false`, tetap menjalankan validasi, rate limit, batas 256 KB, serta sanitasi server, lalu mengembalikan `200 OK` dengan `model: "mock-local-v1"` dan ringkasan berawalan `[MODE MOCK — AI_INSIGHT_MOCK=true]`.
+   - **Mode Container (`API_ONLY=true` di `Dockerfile`):** Hanya mengekspos `GET`/`HEAD /api/health` (`{ ok, mode, mockEnabled, aiConfigured }`) dan `POST /api/tracker-insight`; rute Web UI (`/` dan `/sample-archery-log.csv`) mengembalikan `404` JSON. APK Flutter sudah membundle `assets/sample-archery-log.csv` secara lokal sehingga tidak terdampak.
    - Respons `200 OK`: `{ insight: string, model: string, redactedCount: number, generatedAt: string }`.
-   - Respons gagal (`4xx`/`5xx`): `{ error: string }` dengan pemetaan: `400` (validasi/JSON rusak), `413` (>256 KB), `429` (meneruskan header `Retry-After` bila ada), `502` (error upstream/respons kosong/jaringan), `503` (`GEMINI_API_KEY` belum diset), `504` (timeout upstream).
+   - Respons gagal (`4xx`/`5xx`): `{ error: string }` dengan pemetaan: `400` (validasi/JSON rusak), `413` (>256 KB), `429` (rate limit lokal atau upstream dengan header `Retry-After`), `502` (error upstream/respons kosong/jaringan), `503` (`GEMINI_API_KEY` belum diset dan mock tidak aktif), `504` (timeout upstream).
    - Klien Web (`public/js/ai-client.js`) & Flutter (`flutter_app/lib/services/ai_insight_client.dart`) wajib menerapkan *timeout* (default `15s`, `AbortController` di Web / `HttpClient` timeout & cancel di Flutter), pencegahan *double-submit* (`IN_FLIGHT`), batas ukuran payload 256 KB di klien, serta penanganan `429`, `5xx`, *timeout*, *cancelled*, dan *network error*.
 5. **Alur Kerja Agen (*Spec-Driven Development*):**
    - Sebelum perubahan besar/fitur baru, buat *Implementation Plan* dan *Task List* (`/plan`) dan tunggu persetujuan bila menyangkut perubahan kontrak.
