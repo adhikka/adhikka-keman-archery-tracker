@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
   MAX_PAYLOAD_BYTES,
+  MOCK_MODEL_NAME,
+  createRateLimiter,
+  extractClientIp,
   handleTrackerInsightRequest,
 } from '../server/tracker-insight-route.mjs';
 import { CSV_COLUMNS } from '../public/js/csv-sanitizer.js';
@@ -150,5 +153,126 @@ test('route forwards upstream 429 with Retry-After and maps upstream 500 to 502'
     assert.equal(res.status, 502);
   } finally {
     await srv500.close();
+  }
+});
+
+test('AI_INSIGHT_MOCK=true overrides GEMINI_API_KEY, sanitizes input, and still enforces 256 KB limit', async () => {
+  let upstreamCalled = false;
+  const srv = await startTestServer({
+    env: { AI_INSIGHT_MOCK: 'true', GEMINI_API_KEY: 'should-not-be-used' },
+    fetchImpl: async () => {
+      upstreamCalled = true;
+      return new Response('should not call upstream', { status: 500 });
+    },
+  });
+  try {
+    const okRes = await fetch(srv.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csv: DIRTY_CSV, focus: 'rilis password=hiddenpass' }),
+    });
+    assert.equal(okRes.status, 200);
+    const data = await okRes.json();
+    assert.equal(data.model, MOCK_MODEL_NAME);
+    assert.match(data.insight, /\[MODE MOCK/);
+    assert.match(data.insight, /1 sesi/);
+    assert.match(data.insight, /88 pts/);
+    assert.doesNotMatch(data.insight, /hiddenpass/);
+    assert.ok(data.redactedCount >= 2);
+    assert.equal(upstreamCalled, false);
+
+    const bigRes = await fetch(srv.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csv: 'x'.repeat(MAX_PAYLOAD_BYTES + 1024) }),
+    });
+    assert.equal(bigRes.status, 413);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('extractClientIp respects Fly-Client-IP and X-Forwarded-For only when TRUST_PROXY=true', () => {
+  const req = {
+    headers: {
+      'fly-client-ip': '203.0.113.10',
+      'x-forwarded-for': '198.51.100.7, 10.0.0.1',
+    },
+    socket: { remoteAddress: '::ffff:127.0.0.1' },
+  };
+  assert.equal(extractClientIp(req, { trustProxy: false }), '127.0.0.1');
+  assert.equal(extractClientIp(req, { trustProxy: true }), '203.0.113.10');
+
+  const xffOnly = {
+    headers: { 'x-forwarded-for': '198.51.100.7, 10.0.0.1' },
+    socket: { remoteAddress: '::ffff:127.0.0.1' },
+  };
+  assert.equal(extractClientIp(xffOnly, { trustProxy: true }), '198.51.100.7');
+});
+
+test('rateLimiter returns 429 with Retry-After and isolates buckets per IP with TRUST_PROXY', async () => {
+  let fakeTime = 1_000_000;
+  const limiter = createRateLimiter({
+    maxRequests: 2,
+    windowMs: 60_000,
+    now: () => fakeTime,
+  });
+
+  const srvTrusted = await startTestServer({
+    env: { AI_INSIGHT_MOCK: 'true', TRUST_PROXY: 'true' },
+    rateLimiter: limiter,
+  });
+  try {
+    const postFrom = (ip) => fetch(srvTrusted.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': ip,
+      },
+      body: JSON.stringify({ csv: DIRTY_CSV }),
+    });
+
+    const r1 = await postFrom('198.51.100.1');
+    const r2 = await postFrom('198.51.100.1');
+    const r3 = await postFrom('198.51.100.1');
+    assert.equal(r1.status, 200);
+    assert.equal(r2.status, 200);
+    assert.equal(r3.status, 429);
+    assert.equal(r3.headers.get('retry-after'), '60');
+    assert.equal(r3.headers.get('x-ratelimit-remaining'), '0');
+
+    // IP berbeda tetap mendapat kuota sendiri
+    const otherIp = await postFrom('198.51.100.2');
+    assert.equal(otherIp.status, 200);
+
+    // Setelah jendela waktu berlalu, kuota di-reset
+    fakeTime += 60_001;
+    const afterWindow = await postFrom('198.51.100.1');
+    assert.equal(afterWindow.status, 200);
+  } finally {
+    await srvTrusted.close();
+  }
+
+  // TRUST_PROXY=false mengabaikan header X-Forwarded-For yang dipalsukan
+  const untrustedLimiter = createRateLimiter({ maxRequests: 1, windowMs: 60_000 });
+  const srvUntrusted = await startTestServer({
+    env: { AI_INSIGHT_MOCK: 'true', TRUST_PROXY: 'false' },
+    rateLimiter: untrustedLimiter,
+  });
+  try {
+    const first = await fetch(srvUntrusted.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.10' },
+      body: JSON.stringify({ csv: DIRTY_CSV }),
+    });
+    const spoofed = await fetch(srvUntrusted.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.11' },
+      body: JSON.stringify({ csv: DIRTY_CSV }),
+    });
+    assert.equal(first.status, 200);
+    assert.equal(spoofed.status, 429);
+  } finally {
+    await srvUntrusted.close();
   }
 });
