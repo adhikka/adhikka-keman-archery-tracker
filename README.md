@@ -73,3 +73,9 @@ cp .env.example .env
 # Edit .env dan isi GEMINI_API_KEY
 node --env-file=.env server/index.mjs
 ```
+
+## Branch Terkait
+
+- **`main`:** `AGENTS.md`, arsip rencana (`docs/plans/`), dan konfigurasi bersama.
+- **`feat/flutter-archery-tracker`:** aplikasi mobile **Flutter native Android** (`id.adhikka.keman.tracker`).
+
