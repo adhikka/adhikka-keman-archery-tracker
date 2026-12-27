@@ -1,0 +1,25 @@
+# Keman Tracker — Panahan Tradisional
+
+Repositori ini dipisahkan menjadi **tiga branch** agar dokumentasi, platform Web (frontend + backend), dan aplikasi mobile Flutter Android tetap rapi dan tidak saling bercampur.
+
+## Struktur Branch
+
+| Branch | Tanggung Jawab | Isi Utama |
+| :--- | :--- | :--- |
+| **[`main`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/main)** | Kontrak agen, dokumentasi, arsip rencana, dan konfigurasi bersama | `AGENTS.md`, `README.md`, `docs/plans/*.md`, `.env.example`, `.gitignore` |
+| **[`feat/archery-tracker-mvp`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/feat/archery-tracker-mvp)** | Platform **Web** (Frontend + Backend Node.js) | `public/`, `server/`, `data/`, `test/`, `package.json` |
+| **[`feat/flutter-archery-tracker`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/feat/flutter-archery-tracker)** | Aplikasi **Flutter native Android** (`id.adhikka.keman.tracker`) | `flutter_app/`, `.github/workflows/build-apk.yml` |
+
+## Rilis APK Android (Samsung Galaxy S26+)
+
+Unduh APK hasil build otomatis GitHub Actions di halaman Releases:
+- https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.0.0-apk
+
+## Dokumen Utama di `main`
+
+- [`AGENTS.md`](AGENTS.md) — kontrak spesifikasi, skema CSV 10 kolom, aturan keamanan & sanitasi, serta alur kerja agen.
+- [`docs/plans/score_trend_plan.md`](docs/plans/score_trend_plan.md) — rencana implementasi `Grafik Tren Latihan` (line chart Flutter).
+- [`docs/plans/branch_separation_plan.md`](docs/plans/branch_separation_plan.md) — rencana pemisahan 3 branch repositori.
+- [`.env.example`](.env.example) — template variabel environment server (tanpa nilai rahasia).
+
+> **Keamanan:** Jangan pernah menyimpan `GEMINI_API_KEY`, token, password, atau data pribadi di repositori Git maupun di dalam APK.
