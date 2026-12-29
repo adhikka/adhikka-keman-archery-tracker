@@ -26,15 +26,15 @@ Struktur kode per branch:
   - `server/tracker-insight-route.mjs` — handler `handleTrackerInsightRequest()`, `createRateLimiter()`, `extractClientIp()`, `buildMockInsight()`
   - `Dockerfile`, `.dockerignore` — image produksi `node:22-alpine` non-root (`HOST=0.0.0.0`, `PORT=8080`, `API_ONLY=true`, `TRUST_PROXY=true`, `RATE_LIMIT_MAX=15`, `RATE_LIMIT_WINDOW_MS=60000`)
 - **Aplikasi Flutter Native Android (`feat/flutter-archery-tracker`, `flutter_app/`):**
-  - Package / Application ID: `id.adhikka.keman.tracker` (`minSdk=24`, `targetSdk=36`, `compileSdk=36`, `android:allowBackup="false"`)
-  - `lib/models/archery_session.dart`, `lib/services/csv_sanitizer.dart`, `lib/services/storage_service.dart` (`shared_preferences`: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`), `lib/services/ai_insight_client.dart`, `lib/services/file_transfer_service.dart` (`share_plus` & `file_picker`), `lib/screens/tracker_home_page.dart`, `lib/theme/keman_theme.dart`, `lib/widgets/bow_mark.dart`, `lib/widgets/score_trend_card.dart` (line chart `"Grafik Tren Latihan"` 7 hari dengan kontrol tunggal `"Pilih Tanggal"`, di bawah `"Riwayat Latihan"`)
+  - Package / Application ID: `id.adhikka.keman.tracker` (`version: 1.0.1+2`, `minSdk=24`, `targetSdk=36`, `compileSdk=36`, `android:allowBackup="false"`)
+  - `lib/models/archery_session.dart`, `lib/services/csv_sanitizer.dart`, `lib/services/storage_service.dart` (`shared_preferences`: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`), `lib/services/ai_insight_client.dart`, `lib/services/file_transfer_service.dart` (`share_plus` & `file_picker`), `lib/screens/tracker_home_page.dart`, `lib/theme/keman_theme.dart`, `lib/widgets/bow_mark.dart`, `lib/widgets/arrow_scores_input.dart` (input skor per anak panah `A1..An`, `0–10`, ketuk cepat + auto-advance cerdas), `lib/widgets/score_trend_card.dart` (line chart `"Grafik Tren Latihan"` 7 hari dengan kontrol tunggal `"Pilih Tanggal"`, di bawah `"Riwayat Latihan"`)
   - Asset data contoh: `flutter_app/assets/sample-archery-log.csv`
 - **Data Contoh & CI:**
   - `data/sample-archery-log.csv` (`feat/archery-tracker-mvp`) & `flutter_app/assets/sample-archery-log.csv` (`feat/flutter-archery-tracker`) — 3 sesi dummy aman tanpa host, IP, kredensial, atau log internal
-  - `.github/workflows/build-apk.yml` (`feat/flutter-archery-tracker`) — CI GitHub Actions untuk `flutter analyze`, `flutter test`, build `arm64-v8a` release APK & universal debug APK, serta publikasi ke GitHub Releases (`v1.0.0-apk`)
+  - `.github/workflows/build-apk.yml` (`feat/flutter-archery-tracker`) — CI GitHub Actions untuk `flutter analyze`, `flutter test`, build `arm64-v8a` release APK & universal debug APK, serta publikasi dinamis berdasarkan `pubspec.yaml` ke GitHub Releases (`v1.0.1-apk`)
 - **Pengujian:**
   - Web & Backend (`feat/archery-tracker-mvp`): `test/csv-sanitizer.test.mjs`, `test/ai-client.test.mjs`, `test/tracker-insight-route.test.mjs`, `test/server.test.mjs`
-  - Flutter/Dart (`feat/flutter-archery-tracker`): `flutter_app/test/csv_sanitizer_test.dart`, `flutter_app/test/ai_insight_client_test.dart`, `flutter_app/test/score_trend_card_test.dart`, `flutter_app/test/widget_test.dart`
+  - Flutter/Dart (`feat/flutter-archery-tracker`): `flutter_app/test/csv_sanitizer_test.dart`, `flutter_app/test/ai_insight_client_test.dart`, `flutter_app/test/arrow_scores_input_test.dart`, `flutter_app/test/score_trend_card_test.dart`, `flutter_app/test/widget_test.dart`
 
 ## 2. Target Perangkat & Prinsip UX
 - **Mobile-first:** Samsung Galaxy S26 Plus (`412×915` portrait, *dark mode* obsidian hangat `#11110f`/`#191815` dengan aksen kuningan `#d4a259`, tombol *tap target* besar untuk pemakaian satu tangan).
@@ -48,8 +48,10 @@ Struktur kode per branch:
 - **Draw length default:** `28"` (preset cepat: `26"`, `27"`, `28"`, `29"`, `30"`)
 - **Teknik default:** `thumb-draw` (pilihan: `thumb-draw`, `Mediterranean`, `Slavic`, `pinch-draw`)
 - **Jarak preset (m):** `10`, `18`, `25`, `30`, `50` (default input `18`)
-- **Jumlah anak panah preset:** `3`, `6`, `12`, `18`, `30` (default input `6`, dilengkapi tombol stepper `−`/`+`)
-- **Input sesi minimal:** `busur` (`bow`), `draw length` (`drawLength`), `teknik` (`technique`), `tanggal WIB` (`dateWib`), `jarak (m)` (`distanceM`), `jumlah anak panah` (`arrowCount`), `total skor` (`totalScore`), `catatan rilis` (`notes`).
+- **Jumlah anak panah:**
+  - Web (`feat/archery-tracker-mvp`): preset `3`, `6`, `12`, `18`, `30` (default input `6`, stepper `−`/`+`, input `totalScore` manual).
+  - Flutter (`feat/flutter-archery-tracker`): preset `3`, `6`, `12`, `18`, `30`, `36` (default `6`, batas `1..36` panah/sesi), diikuti input wajib skor per anak panah **`A1..An`** (`0–10` bulat, tombol ketuk cepat `10..0` & auto-advance cerdas yang menahan fokus pada `1` untuk input `10`). **`Total Skor`** bersifat *read-only* (jumlah otomatis `A1..An`) dan **`Rata-rata`** dihitung otomatis (`Total Skor / n`).
+- **Input sesi minimal:** `busur` (`bow`), `draw length` (`drawLength`), `teknik` (`technique`), `tanggal WIB` (`dateWib`), `jarak (m)` (`distanceM`), `jumlah anak panah` (`arrowCount`), `skor per panah` (`arrowScores` opsional/legacy di JSON & CSV; wajib di form Flutter), `total skor` (`totalScore`), `catatan rilis` (`notes`).
 
 ## 4. Kontrak Skema Data CSV (Wajib)
 Semua proses *export*, *import*, pratinjau payload, dan pengiriman ke `/api/tracker-insight` wajib menggunakan urutan 10 kolom ini:
@@ -62,11 +64,12 @@ entry_id,date_wib,module,title,metric_name,metric_value,unit,status,sanitized_fl
 - `date_wib`: Tanggal ISO `YYYY-MM-DD` (zona waktu WIB / `Asia/Jakarta` UTC+7).
 - `module`: Nilai default MVP saat ini adalah `traditional_archery`.
 - `title`: Format `<bow> | <technique>` (contoh: `laminated Turkish bow / Allawn Archery | thumb-draw`).
-- **Representasi multi-baris per sesi (4 baris per `entry_id` agar *round-trip* lossless):**
+- **Representasi multi-baris per sesi (4 baris ringkasan wajib agar *round-trip* lossless):**
   - `metric_name=total_score`, `unit=pts` (menyimpan `notes` tersanitasi)
   - `metric_name=arrow_count`, `unit=arrows`
   - `metric_name=distance`, `unit=m`
   - `metric_name=draw_length`, `unit=in`
+  - **Baris opsional per anak panah (Flutter `v1.0.1+2`):** bila `arrowScores` terisi, tambahkan `metric_name=arrow_1..arrow_n`, `metric_value=0..10`, `unit=pts`. Saat *import*, pola `^(?:arrow_|a)(\d+)$` (`1..36`, bulat `0..10`) direkonstruksi menjadi `arrowScores` sekaligus menurunkan `arrowCount` & `totalScore`. Data lama tanpa baris `arrow_*` (seperti `sample-archery-log.csv`) tetap kompatibel penuh (`arrowScores: []`).
   - *Import* juga menerima CSV 1-baris-per-`entry_id` secara *graceful* dengan nilai default untuk metrik yang tidak tersedia.
 - `status`: Default MVP saat ini adalah `logged`.
 - `sanitized_flag`: Boolean string (`true` / `false`). Setelah melewati `sanitizeTrackerCsv()`, kolom ini selalu dipaksa menjadi `true`.
