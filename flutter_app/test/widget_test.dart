@@ -26,8 +26,19 @@ void main() {
     expect(find.text('laminated Turkish bow / Allawn Archery'), findsOneWidget);
     expect(find.text('thumb-draw'), findsOneWidget);
 
+    // Isi A1..A6 = 8 menggunakan tombol ketuk cepat (Total Skor = 48, Rata-rata = 8,00)
+    final q8 = find.byKey(const Key('quick_score_8'));
+    await tester.ensureVisible(q8);
+    for (var i = 0; i < 6; i += 1) {
+      await tester.tap(q8);
+      await tester.pump();
+    }
+    expect(find.text('48'), findsOneWidget);
+    expect(find.text('Rata-rata: 8,00 poin / panah'), findsOneWidget);
+
     // Masukkan catatan rilis yang mengandung IP/port & API key
-    final notesField = find.byType(TextField).at(5);
+    final notesField = find.byKey(const Key('notes_input'));
+    await tester.ensureVisible(notesField);
     await tester.enterText(
       notesField,
       'cek 192.168.1.5:8080 api_key=sk-test1234567890abcdef',
@@ -35,7 +46,7 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Terdeteksi 2 pola sensitif'), findsOneWidget);
 
-    // Simpan sesi dan pastikan nilai tersanitasi
+    // Simpan sesi dan pastikan nilai tersanitasi & badge A1:8 tampil
     await tester.ensureVisible(find.text('Simpan Sesi'));
     await tester.tap(find.text('Simpan Sesi'));
     await tester.pumpAndSettle();
@@ -44,6 +55,8 @@ void main() {
     expect(find.textContaining('[REDACTED_API_KEY]'), findsOneWidget);
     expect(find.textContaining('192.168.1.5:8080'), findsNothing);
     expect(find.textContaining('sk-test1234567890abcdef'), findsNothing);
+    expect(find.text('A1:8'), findsOneWidget);
+    expect(find.text('A6:8'), findsOneWidget);
 
     // Pastikan Grafik Tren Latihan berada tepat di bawah Riwayat Latihan & di atas AI Insight (Aman)
     final historyY = tester.getTopLeft(find.text('Riwayat Latihan')).dy;

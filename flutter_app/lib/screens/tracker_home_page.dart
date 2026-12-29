@@ -9,6 +9,7 @@ import '../services/csv_sanitizer.dart';
 import '../services/file_transfer_service.dart';
 import '../services/storage_service.dart';
 import '../theme/keman_theme.dart';
+import '../widgets/arrow_scores_input.dart';
 import '../widgets/bow_mark.dart';
 import '../widgets/score_trend_card.dart';
 
@@ -39,7 +40,6 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   final _drawLengthCtrl = TextEditingController(text: defaultDrawLength);
   final _distanceCtrl = TextEditingController(text: '18');
   final _arrowCountCtrl = TextEditingController(text: '6');
-  final _totalScoreCtrl = TextEditingController(text: '48');
   final _notesCtrl = TextEditingController();
   final _backendUrlCtrl = TextEditingController();
   final _aiFocusCtrl = TextEditingController();
@@ -49,6 +49,10 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   DateFilterMode _filterMode = DateFilterMode.all;
   String _filterDateWib = '';
   String _trendDateWib = getTodayWib();
+
+  List<int?> _arrowScores = List<int?>.filled(6, null, growable: true);
+  int _activeArrowIndex = 0;
+  final Set<String> _expandedArrowSessionIds = <String>{};
 
   List<ArcherySession> _entries = <ArcherySession>[];
   bool _isBootstrapping = true;
@@ -72,8 +76,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     _aiClient = widget.aiClient ?? AiInsightClient();
     _fileTransfer = widget.fileTransferService ?? const FileTransferService();
 
-    _arrowCountCtrl.addListener(_onLiveMetricsChanged);
-    _totalScoreCtrl.addListener(_onLiveMetricsChanged);
+    _arrowCountCtrl.addListener(_onArrowCountChanged);
     _notesCtrl.addListener(_onNotesChanged);
 
     _bootstrap();
@@ -86,7 +89,6 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     _drawLengthCtrl.dispose();
     _distanceCtrl.dispose();
     _arrowCountCtrl.dispose();
-    _totalScoreCtrl.dispose();
     _notesCtrl.dispose();
     _backendUrlCtrl.dispose();
     _aiFocusCtrl.dispose();
@@ -106,7 +108,33 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     });
   }
 
-  void _onLiveMetricsChanged() {
+  void _syncArrowScoreSlots(int count) {
+    final clamped = count.clamp(1, maxArrowsPerSession);
+    if (_arrowScores.length < clamped) {
+      _arrowScores.addAll(
+        List<int?>.filled(clamped - _arrowScores.length, null),
+      );
+    } else if (_arrowScores.length > clamped) {
+      _arrowScores = _arrowScores.sublist(0, clamped).toList(growable: true);
+    }
+    if (_activeArrowIndex >= clamped) {
+      _activeArrowIndex = clamped - 1;
+    }
+  }
+
+  void _onArrowCountChanged() {
+    final raw = _arrowCountCtrl.text.trim();
+    final parsed = int.tryParse(raw);
+    if (parsed != null && parsed > maxArrowsPerSession) {
+      final capped = '$maxArrowsPerSession';
+      _arrowCountCtrl.value = TextEditingValue(
+        text: capped,
+        selection: TextSelection.collapsed(offset: capped.length),
+      );
+      _syncArrowScoreSlots(maxArrowsPerSession);
+    } else if (parsed != null && parsed >= 1) {
+      _syncArrowScoreSlots(parsed);
+    }
     if (mounted) {
       setState(() {});
     }
@@ -121,14 +149,11 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     }
   }
 
-  double? get _liveAveragePerArrow {
-    final arrows = int.tryParse(_arrowCountCtrl.text.trim());
-    final score = double.tryParse(_totalScoreCtrl.text.trim().replaceAll(',', '.'));
-    if (arrows == null || arrows <= 0 || score == null || score < 0) {
-      return null;
-    }
-    return score / arrows;
-  }
+  int get _computedTotalScore =>
+      _arrowScores.fold<int>(0, (sum, value) => sum + (value ?? 0));
+
+  double get _computedAveragePerArrow =>
+      _arrowScores.isEmpty ? 0 : _computedTotalScore / _arrowScores.length;
 
   List<ArcherySession> get _filteredEntries {
     final today = getTodayWib();
@@ -213,7 +238,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       _formDateWib = getTodayWib();
       _distanceCtrl.text = '18';
       _arrowCountCtrl.text = '6';
-      _totalScoreCtrl.text = '48';
+      _arrowScores = List<int?>.filled(6, null, growable: true);
+      _activeArrowIndex = 0;
       _notesCtrl.clear();
     });
   }
@@ -244,7 +270,6 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     );
     final distanceM = double.tryParse(_distanceCtrl.text.trim().replaceAll(',', '.'));
     final arrowCount = int.tryParse(_arrowCountCtrl.text.trim());
-    final totalScore = double.tryParse(_totalScoreCtrl.text.trim().replaceAll(',', '.'));
 
     if (bow.isEmpty) {
       _showToast('Nama busur wajib diisi.', isWarning: true);
@@ -254,14 +279,27 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       _showToast('Jarak harus lebih dari 0 meter.', isWarning: true);
       return;
     }
-    if (arrowCount == null || arrowCount < 1) {
-      _showToast('Jumlah anak panah minimal 1.', isWarning: true);
+    if (arrowCount == null || arrowCount < 1 || arrowCount > maxArrowsPerSession) {
+      _showToast(
+        'Jumlah anak panah harus antara 1 hingga $maxArrowsPerSession.',
+        isWarning: true,
+      );
       return;
     }
-    if (totalScore == null || totalScore < 0) {
-      _showToast('Total skor tidak boleh negatif.', isWarning: true);
+
+    _syncArrowScoreSlots(arrowCount);
+    final missingIdx = _arrowScores.indexOf(null);
+    if (missingIdx >= 0) {
+      setState(() => _activeArrowIndex = missingIdx);
+      _showToast(
+        'Lengkapi skor semua anak panah (belum diisi: A${missingIdx + 1}).',
+        isWarning: true,
+      );
       return;
     }
+
+    final filledScores = List<int>.unmodifiable(_arrowScores.cast<int>());
+    final totalScore = filledScores.fold<int>(0, (sum, s) => sum + s).toDouble();
 
     final cleanBow = sanitizeText(bow);
     final cleanNotes = sanitizeText(_notesCtrl.text.trim());
@@ -272,8 +310,9 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       drawLength: drawLength,
       technique: _selectedTechnique,
       distanceM: distanceM,
-      arrowCount: arrowCount,
+      arrowCount: filledScores.length,
       totalScore: totalScore,
+      arrowScores: filledScores,
       status: 'logged',
       sanitizedFlag: true,
       notes: cleanNotes.value,
@@ -283,6 +322,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     HapticFeedback.lightImpact();
     setState(() {
       _entries = <ArcherySession>[newSession, ..._entries];
+      _arrowScores = List<int?>.filled(filledScores.length, null, growable: true);
+      _activeArrowIndex = 0;
       _notesCtrl.clear();
     });
     await _persistEntries();
@@ -764,8 +805,9 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     );
   }
 
-  Widget _buildPresetChip(String label, VoidCallback onTap) {
+  Widget _buildPresetChip(String label, VoidCallback onTap, {Key? key}) {
     return InkWell(
+      key: key,
       borderRadius: BorderRadius.circular(6),
       onTap: () {
         HapticFeedback.selectionClick();
@@ -794,8 +836,6 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   }
 
   Widget _buildFormPanel({required bool showShortcutHint}) {
-    final liveAvg = _liveAveragePerArrow;
-
     return _panelCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -954,15 +994,23 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                 label: '−',
                 onTap: () {
                   final cur = int.tryParse(_arrowCountCtrl.text.trim()) ?? 1;
-                  setState(() => _arrowCountCtrl.text = '${cur > 1 ? cur - 1 : 1}');
+                  final next = cur > 1 ? cur - 1 : 1;
+                  setState(() {
+                    _arrowCountCtrl.text = '$next';
+                    _syncArrowScoreSlots(next);
+                  });
                 },
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
+                  key: const Key('arrow_count_input'),
                   controller: _arrowCountCtrl,
                   textAlign: TextAlign.center,
                   keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
                   style: const TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 15,
@@ -975,7 +1023,13 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                 label: '+',
                 onTap: () {
                   final cur = int.tryParse(_arrowCountCtrl.text.trim()) ?? 0;
-                  setState(() => _arrowCountCtrl.text = '${cur < 500 ? cur + 1 : 500}');
+                  final next = cur < maxArrowsPerSession
+                      ? cur + 1
+                      : maxArrowsPerSession;
+                  setState(() {
+                    _arrowCountCtrl.text = '$next';
+                    _syncArrowScoreSlots(next);
+                  });
                 },
               ),
             ],
@@ -988,26 +1042,85 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                 .map(
                   (c) => _buildPresetChip(
                     '$c',
-                    () => setState(() => _arrowCountCtrl.text = '$c'),
+                    () => setState(() {
+                      _arrowCountCtrl.text = '$c';
+                      _syncArrowScoreSlots(c);
+                    }),
+                    key: Key('arrow_count_preset_$c'),
                   ),
                 )
                 .toList(),
           ),
           const SizedBox(height: 14),
+          ArrowScoresInput(
+            scores: _arrowScores,
+            activeIndex: _activeArrowIndex,
+            onScoreChanged: (idx, score) {
+              setState(() {
+                if (idx >= 0 && idx < _arrowScores.length) {
+                  _arrowScores[idx] = score;
+                }
+              });
+            },
+            onActiveIndexChanged: (idx) {
+              setState(() {
+                if (_arrowScores.isNotEmpty) {
+                  _activeArrowIndex = idx.clamp(0, _arrowScores.length - 1);
+                }
+              });
+            },
+            onClearAll: () {
+              setState(() {
+                _arrowScores = List<int?>.filled(
+                  _arrowScores.length,
+                  null,
+                  growable: true,
+                );
+                _activeArrowIndex = 0;
+              });
+            },
+          ),
+          const SizedBox(height: 14),
           _fieldLabel('Total Skor'),
-          TextField(
-            controller: _totalScoreCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+          Container(
+            key: const Key('total_score_display'),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            decoration: BoxDecoration(
+              color: KemanColors.input,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: KemanColors.borderStrong),
+            ),
+            child: Row(
+              children: <Widget>[
+                Text(
+                  '$_computedTotalScore',
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: KemanColors.accent,
+                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'pts · otomatis (A1–A${_arrowScores.length})',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                      color: KemanColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 5),
           Text(
-            liveAvg == null
-                ? 'Rata-rata: -- poin / panah'
-                : 'Rata-rata: ${formatDecimalId(liveAvg)} poin / panah',
+            'Rata-rata: ${formatDecimalId(_computedAveragePerArrow)} poin / panah',
+            key: const Key('average_score_display'),
             style: const TextStyle(
               fontFamily: 'monospace',
               fontSize: 12,
@@ -1018,6 +1131,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
           const SizedBox(height: 14),
           _fieldLabel('Catatan Rilis'),
           TextField(
+            key: const Key('notes_input'),
             controller: _notesCtrl,
             minLines: 3,
             maxLines: 5,
@@ -1438,6 +1552,10 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               ),
             ],
           ),
+          if (entry.arrowScores.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 9),
+            _buildArrowScoreBadges(entry),
+          ],
           if (entry.notes.isNotEmpty) ...<Widget>[
             const SizedBox(height: 9),
             Text(
@@ -1478,6 +1596,74 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildArrowScoreBadges(ArcherySession entry) {
+    final scores = entry.arrowScores;
+    final hasOverflow = scores.length > 12;
+    final isExpanded = _expandedArrowSessionIds.contains(entry.id);
+    final visibleCount = (!hasOverflow || isExpanded) ? scores.length : 12;
+
+    return Wrap(
+      spacing: 5,
+      runSpacing: 5,
+      children: <Widget>[
+        for (var i = 0; i < visibleCount; i += 1)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            decoration: BoxDecoration(
+              color: scores[i] >= 9 ? KemanColors.accentSoft : KemanColors.input,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: scores[i] >= 9
+                    ? KemanColors.borderAccent
+                    : KemanColors.borderSubtle,
+              ),
+            ),
+            child: Text(
+              'A${i + 1}:${scores[i]}',
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 10.5,
+                color: scores[i] >= 9
+                    ? KemanColors.accentTextLight
+                    : KemanColors.textSecondary,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        if (hasOverflow)
+          InkWell(
+            key: Key('toggle_arrows_${entry.id}'),
+            borderRadius: BorderRadius.circular(5),
+            onTap: () {
+              setState(() {
+                if (isExpanded) {
+                  _expandedArrowSessionIds.remove(entry.id);
+                } else {
+                  _expandedArrowSessionIds.add(entry.id);
+                }
+              });
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: KemanColors.borderStrong),
+              ),
+              child: Text(
+                isExpanded ? 'Ringkas' : '+${scores.length - 12} lainnya',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                  color: KemanColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 

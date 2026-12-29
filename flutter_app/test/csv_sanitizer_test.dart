@@ -121,6 +121,99 @@ void main() {
       expect(entry.bow, equals(defaultBow));
       expect(entry.drawLength, equals('28"'));
       expect(entry.technique, equals('thumb-draw'));
+      expect(entry.arrowScores, isEmpty);
     }
+  });
+
+  test('ArcherySession JSON round-trip preserves arrowScores and supports legacy logs', () {
+    const scores = <int>[10, 9, 8, 7, 10, 0];
+    final session = ArcherySession(
+      id: 'arc-20261229-json1',
+      dateWib: '2026-12-29',
+      bow: defaultBow,
+      drawLength: '28"',
+      technique: 'thumb-draw',
+      distanceM: 18,
+      arrowCount: scores.length,
+      totalScore: 44,
+      arrowScores: scores,
+      notes: 'Tes JSON per panah.',
+      createdAt: '2026-12-29T08:00:00+07:00',
+    );
+
+    final encoded = session.toJson();
+    expect(encoded['arrowScores'], equals(scores));
+    final decoded = ArcherySession.fromJson(encoded);
+    expect(decoded.arrowScores, equals(scores));
+    expect(decoded.arrowCount, equals(6));
+    expect(decoded.totalScore, equals(44));
+
+    final legacyJson = <String, dynamic>{
+      'id': 'arc-20261220-legacy',
+      'dateWib': '2026-12-20',
+      'bow': defaultBow,
+      'drawLength': '28"',
+      'technique': 'thumb-draw',
+      'distanceM': 10,
+      'arrowCount': 12,
+      'totalScore': 96,
+      'notes': 'Legacy tanpa arrowScores',
+      'createdAt': '2026-12-20T08:00:00+07:00',
+    };
+    final legacySession = ArcherySession.fromJson(legacyJson);
+    expect(legacySession.arrowScores, isEmpty);
+    expect(legacySession.arrowCount, equals(12));
+    expect(legacySession.totalScore, equals(96));
+    expect(legacySession.toJson().containsKey('arrowScores'), isFalse);
+  });
+
+  test('CSV export/import round-trip preserves arrow_1..arrow_n for 6 and 18 arrows', () {
+    const scores6 = <int>[10, 9, 8, 7, 6, 8];
+    final scores18 = List<int>.generate(18, (i) => (i * 3) % 11);
+    final sum18 = scores18.fold<int>(0, (s, v) => s + v).toDouble();
+
+    final report = exportEntriesToSanitizedCsv(<ArcherySession>[
+      ArcherySession(
+        id: 'arc-20261229-a6',
+        dateWib: '2026-12-29',
+        bow: defaultBow,
+        drawLength: '28"',
+        technique: 'thumb-draw',
+        distanceM: 18,
+        arrowCount: 6,
+        totalScore: 48,
+        arrowScores: scores6,
+        createdAt: '2026-12-29T07:00:00+07:00',
+      ),
+      ArcherySession(
+        id: 'arc-20261229-a18',
+        dateWib: '2026-12-29',
+        bow: defaultBow,
+        drawLength: '28"',
+        technique: 'thumb-draw',
+        distanceM: 25,
+        arrowCount: 18,
+        totalScore: sum18,
+        arrowScores: scores18,
+        createdAt: '2026-12-29T09:00:00+07:00',
+      ),
+    ]);
+
+    expect(report.redactedCount, equals(0));
+    expect(report.csv, contains('arrow_1,10,pts'));
+    expect(report.csv, contains('arrow_18,${scores18.last},pts'));
+
+    final imported = importCsvToEntries(report.csv);
+    expect(imported.entries.length, equals(2));
+
+    final s6 = imported.entries.firstWhere((e) => e.id == 'arc-20261229-a6');
+    expect(s6.arrowScores, equals(scores6));
+    expect(s6.arrowCount, equals(6));
+    expect(s6.totalScore, equals(48));
+
+    final s18 = imported.entries.firstWhere((e) => e.id == 'arc-20261229-a18');
+    expect(s18.arrowScores, equals(scores18));
+    expect(s18.arrowCount, equals(18));
+    expect(s18.totalScore, equals(sum18));
   });
 }

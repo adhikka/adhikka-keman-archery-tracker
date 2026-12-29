@@ -58,24 +58,25 @@ jobs:
             flutter_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
             flutter_app/build/app/outputs/flutter-apk/app-debug.apk
 
-      - name: Publish APKs to GitHub Release (latest-apk)
+      - name: Publish APKs to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.0-apk"
-          mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/keman-tracker-v1.0.0-arm64-release.apk
-          mv build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/keman-tracker-v1.0.0-debug.apk
+          APP_VERSION=$(awk '/^version:/ {split($2, a, "+"); print a[1]}' pubspec.yaml)
+          TAG="v${APP_VERSION}-apk"
+          RELEASE_APK="build/app/outputs/flutter-apk/keman-tracker-v${APP_VERSION}-arm64-release.apk"
+          DEBUG_APK="build/app/outputs/flutter-apk/keman-tracker-v${APP_VERSION}-debug.apk"
+          mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$RELEASE_APK"
+          mv build/app/outputs/flutter-apk/app-debug.apk "$DEBUG_APK"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" --clobber \
-              build/app/outputs/flutter-apk/keman-tracker-v1.0.0-arm64-release.apk \
-              build/app/outputs/flutter-apk/keman-tracker-v1.0.0-debug.apk
+            gh release upload "$TAG" --clobber "$RELEASE_APK" "$DEBUG_APK"
           else
             gh release create "$TAG" \
               --target "${{ github.sha }}" \
               --prerelease \
-              --title "Keman Tracker v1.0.0 APK (Galaxy S26+)" \
-              --notes "Build otomatis Flutter native Android (\`id.adhikka.keman.tracker\`). Untuk Samsung Galaxy S26+, disarankan menggunakan \`keman-tracker-v1.0.0-arm64-release.apk\` (lebih kecil dan cepat). Tidak menyimpan API key di dalam APK." \
-              build/app/outputs/flutter-apk/keman-tracker-v1.0.0-arm64-release.apk \
-              build/app/outputs/flutter-apk/keman-tracker-v1.0.0-debug.apk
+              --title "Keman Tracker v${APP_VERSION} APK (Galaxy S26+)" \
+              --notes "Build otomatis Flutter native Android (\`id.adhikka.keman.tracker\`, v${APP_VERSION}). Untuk Samsung Galaxy S26+, disarankan menggunakan \`keman-tracker-v${APP_VERSION}-arm64-release.apk\` (lebih kecil dan cepat). Tidak menyimpan API key di dalam APK." \
+              "$RELEASE_APK" \
+              "$DEBUG_APK"
           fi

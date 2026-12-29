@@ -473,6 +473,21 @@ List<Map<String, String>> entriesToCsvRows(List<ArcherySession> entries) {
       'sanitized_flag': 'true',
       'notes': '',
     });
+
+    for (var idx = 0; idx < entry.arrowScores.length; idx += 1) {
+      rows.add(<String, String>{
+        'entry_id': entry.id,
+        'date_wib': entry.dateWib,
+        'module': defaultModule,
+        'title': title,
+        'metric_name': 'arrow_${idx + 1}',
+        'metric_value': entry.arrowScores[idx].toString(),
+        'unit': 'pts',
+        'status': entry.status,
+        'sanitized_flag': 'true',
+        'notes': '',
+      });
+    }
   }
 
   return rows;
@@ -482,6 +497,8 @@ CsvSanitizeReport exportEntriesToSanitizedCsv(List<ArcherySession> entries) {
   final rawCsv = serializeCsv(entriesToCsvRows(entries), columns: csvColumns);
   return sanitizeTrackerCsvWithReport(rawCsv);
 }
+
+final RegExp _arrowMetricRe = RegExp(r'^(?:arrow_|a)(\d+)$');
 
 CsvImportResult importCsvToEntries(String csvString) {
   final parsed = parseCsv(csvString);
@@ -505,6 +522,7 @@ CsvImportResult importCsvToEntries(String csvString) {
   }
 
   final grouped = <String, ArcherySession>{};
+  final arrowScoresByEntry = <String, Map<int, int>>{};
   var redactedCount = 0;
 
   for (var i = 1; i < parsed.length; i += 1) {
@@ -563,10 +581,40 @@ CsvImportResult importCsvToEntries(String csvString) {
         record = record.copyWith(distanceM: metricNum < 1 ? 1 : metricNum);
       } else if (metricName == 'draw_length' || metricName == 'draw_length_in') {
         record = record.copyWith(drawLength: formatDrawLength(metricNum));
+      } else {
+        final match = _arrowMetricRe.firstMatch(metricName);
+        if (match != null) {
+          final arrowIdx = int.tryParse(match.group(1)!);
+          final intScore = metricNum.round();
+          if (arrowIdx != null &&
+              arrowIdx >= 1 &&
+              arrowIdx <= maxArrowsPerSession &&
+              metricNum == intScore.toDouble() &&
+              intScore >= minArrowScore &&
+              intScore <= maxArrowScore) {
+            (arrowScoresByEntry[entryId] ??= <int, int>{})[arrowIdx] = intScore;
+          }
+        }
       }
     }
 
     grouped[entryId] = record;
+  }
+
+  for (final entryId in grouped.keys.toList()) {
+    final scoreMap = arrowScoresByEntry[entryId];
+    if (scoreMap != null && scoreMap.isNotEmpty) {
+      final sortedKeys = scoreMap.keys.toList()..sort();
+      final orderedScores = List<int>.unmodifiable(
+        sortedKeys.map((k) => scoreMap[k]!),
+      );
+      final sum = orderedScores.fold<int>(0, (s, v) => s + v).toDouble();
+      grouped[entryId] = grouped[entryId]!.copyWith(
+        arrowCount: orderedScores.length,
+        totalScore: sum,
+        arrowScores: orderedScores,
+      );
+    }
   }
 
   return CsvImportResult(

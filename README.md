@@ -4,11 +4,11 @@ Branch **`feat/flutter-archery-tracker`** khusus memuat source code aplikasi mob
 
 - **Application / Package ID:** `id.adhikka.keman.tracker`
 - **Target perangkat:** Samsung Galaxy S26 Plus (portrait dark mode) & Samsung DeX (`≥ 900dp` 2 kolom + pintasan `Ctrl+Enter`)
-- **Rilis APK otomatis:** https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.0.0-apk
+- **Rilis APK otomatis:** https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.0.1-apk
 
 ## Fitur Utama
 
-- Form input cepat default panahan tradisional (`laminated Turkish bow / Allawn Archery`, `28"`, `thumb-draw`, jarak, jumlah panah, total skor, catatan rilis dengan deteksi dini pola sensitif).
+- Form input cepat default panahan tradisional (`laminated Turkish bow / Allawn Archery`, `28"`, `thumb-draw`, jarak, jumlah anak panah `1–36`, input skor per anak panah `A1..An` bernilai `0–10` dengan tombol ketuk cepat & auto-advance, kalkulasi otomatis `Total Skor` & `Rata-rata`, serta catatan rilis dengan deteksi dini pola sensitif).
 - Penyimpanan lokal persisten (`shared_preferences`, kunci `keman_archery_tracker_v1`) + **Reset Harian** dengan dialog konfirmasi.
 - Banner pengingat sanitasi: `"Pastikan catatan log sudah disanitasi sebelum diekspor."`
 - **Riwayat Latihan** dengan filter tanggal, **Backup JSON**, **Export/Import CSV** (skema 10 kolom & `sanitizeTrackerCsv()` idempoten), dan **Muat Contoh CSV** (`flutter_app/assets/sample-archery-log.csv`).

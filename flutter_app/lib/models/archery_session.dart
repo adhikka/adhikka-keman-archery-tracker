@@ -14,7 +14,10 @@ const List<String> techniqueOptions = <String>[
 
 const List<String> drawLengthPresets = <String>['26"', '27"', '28"', '29"', '30"'];
 const List<int> distancePresets = <int>[10, 18, 25, 30, 50];
-const List<int> arrowCountPresets = <int>[3, 6, 12, 18, 30];
+const int maxArrowsPerSession = 36;
+const int minArrowScore = 0;
+const int maxArrowScore = 10;
+const List<int> arrowCountPresets = <int>[3, 6, 12, 18, 30, 36];
 
 /// Mengembalikan tanggal saat ini dalam zona waktu WIB (UTC+7), format YYYY-MM-DD.
 /// WIB tidak menggunakan DST sehingga offset UTC+7 selalu akurat di semua perangkat.
@@ -84,6 +87,7 @@ class ArcherySession {
     required this.distanceM,
     required this.arrowCount,
     required this.totalScore,
+    this.arrowScores = const <int>[],
     this.status = 'logged',
     this.sanitizedFlag = true,
     this.notes = '',
@@ -98,6 +102,7 @@ class ArcherySession {
   final double distanceM;
   final int arrowCount;
   final double totalScore;
+  final List<int> arrowScores;
   final String status;
   final bool sanitizedFlag;
   final String notes;
@@ -114,6 +119,7 @@ class ArcherySession {
     double? distanceM,
     int? arrowCount,
     double? totalScore,
+    List<int>? arrowScores,
     String? status,
     bool? sanitizedFlag,
     String? notes,
@@ -128,6 +134,7 @@ class ArcherySession {
       distanceM: distanceM ?? this.distanceM,
       arrowCount: arrowCount ?? this.arrowCount,
       totalScore: totalScore ?? this.totalScore,
+      arrowScores: arrowScores ?? this.arrowScores,
       status: status ?? this.status,
       sanitizedFlag: sanitizedFlag ?? this.sanitizedFlag,
       notes: notes ?? this.notes,
@@ -150,6 +157,7 @@ class ArcherySession {
       'totalScore': totalScore == totalScore.roundToDouble()
           ? totalScore.round()
           : totalScore,
+      if (arrowScores.isNotEmpty) 'arrowScores': List<int>.from(arrowScores),
       'status': status,
       'sanitizedFlag': sanitizedFlag,
       'notes': notes,
@@ -179,6 +187,37 @@ class ArcherySession {
         ? rawScore.toDouble()
         : (double.tryParse('$rawScore') ?? 0);
 
+    final rawArrowScores = json['arrowScores'];
+    final parsedScores = <int>[];
+    if (rawArrowScores is List) {
+      for (final item in rawArrowScores) {
+        if (parsedScores.length >= maxArrowsPerSession) {
+          break;
+        }
+        int? val;
+        if (item is int) {
+          val = item;
+        } else if (item is num && item.isFinite && item == item.roundToDouble()) {
+          val = item.round();
+        } else if (item is String) {
+          final parsed = int.tryParse(item.trim());
+          if (parsed != null) {
+            val = parsed;
+          }
+        }
+        if (val != null && val >= minArrowScore && val <= maxArrowScore) {
+          parsedScores.add(val);
+        }
+      }
+    }
+
+    final hasScores = parsedScores.isNotEmpty;
+    final effectiveArrowCount =
+        hasScores ? parsedScores.length : (arrows > 0 ? arrows : 1);
+    final effectiveTotalScore = hasScores
+        ? parsedScores.fold<int>(0, (sum, s) => sum + s).toDouble()
+        : (score >= 0 ? score : 0.0);
+
     return ArcherySession(
       id: '${json['id'] ?? createEntryId(validDate)}',
       dateWib: validDate,
@@ -190,8 +229,9 @@ class ArcherySession {
           ? defaultTechnique
           : '${json['technique']}'.trim(),
       distanceM: distance > 0 ? distance : 18,
-      arrowCount: arrows > 0 ? arrows : 1,
-      totalScore: score >= 0 ? score : 0,
+      arrowCount: effectiveArrowCount,
+      totalScore: effectiveTotalScore,
+      arrowScores: hasScores ? List<int>.unmodifiable(parsedScores) : const <int>[],
       status: '${json['status'] ?? 'logged'}'.trim().isEmpty
           ? 'logged'
           : '${json['status']}'.trim(),
