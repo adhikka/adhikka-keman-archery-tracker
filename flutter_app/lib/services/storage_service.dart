@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/archery_session.dart';
 
 const String storageKeyEntries = 'keman_archery_tracker_v1';
 const String storageKeyBackendUrl = 'keman_ai_backend_url_v1';
+const String storageKeyThemeMode = 'keman_theme_mode_v1';
 
 class StorageService {
   StorageService([this._prefs]);
@@ -62,5 +64,29 @@ class StorageService {
   Future<void> saveBackendUrl(String url) async {
     final prefs = await _ensurePrefs();
     await prefs.setString(storageKeyBackendUrl, url.trim());
+  }
+
+  Future<ThemeMode> loadThemeMode() async {
+    try {
+      final prefs = await _ensurePrefs();
+      final raw = (prefs.getString(storageKeyThemeMode) ?? '').trim().toLowerCase();
+      return switch (raw) {
+        'light' => ThemeMode.light,
+        'system' => ThemeMode.system,
+        _ => ThemeMode.dark,
+      };
+    } catch (_) {
+      return ThemeMode.dark;
+    }
+  }
+
+  Future<void> saveThemeMode(ThemeMode mode) async {
+    final prefs = await _ensurePrefs();
+    final value = switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.system => 'system',
+      ThemeMode.dark => 'dark',
+    };
+    await prefs.setString(storageKeyThemeMode, value);
   }
 }

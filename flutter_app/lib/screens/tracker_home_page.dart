@@ -3,17 +3,19 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/app_navigation.dart';
 import '../models/archery_session.dart';
 import '../services/ai_insight_client.dart';
 import '../services/csv_sanitizer.dart';
 import '../services/file_transfer_service.dart';
 import '../services/storage_service.dart';
 import '../theme/keman_theme.dart';
-import '../widgets/arrow_scores_input.dart';
 import '../widgets/bow_mark.dart';
-import '../widgets/score_trend_card.dart';
-
-enum DateFilterMode { today, sevenDays, all, specificDate }
+import '../widgets/keman_navigation_drawer.dart';
+import 'settings_data_page.dart';
+import 'tabs/ai_insight_tab.dart';
+import 'tabs/catat_tab.dart';
+import 'tabs/riwayat_tab.dart';
 
 class TrackerHomePage extends StatefulWidget {
   const TrackerHomePage({
@@ -21,40 +23,56 @@ class TrackerHomePage extends StatefulWidget {
     this.storageService,
     this.aiClient,
     this.fileTransferService,
+    this.themeMode = ThemeMode.dark,
+    this.onThemeModeChanged,
   });
 
   final StorageService? storageService;
   final AiInsightClient? aiClient;
   final FileTransferService? fileTransferService;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
 
   @override
   State<TrackerHomePage> createState() => _TrackerHomePageState();
 }
 
 class _TrackerHomePageState extends State<TrackerHomePage> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
   late final StorageService _storage;
   late final AiInsightClient _aiClient;
   late final FileTransferService _fileTransfer;
+
+  final ValueNotifier<List<ArcherySession>> _entriesNotifier =
+      ValueNotifier<List<ArcherySession>>(<ArcherySession>[]);
+  final ValueNotifier<String> _backendUrlNotifier = ValueNotifier<String>('');
+  late final ValueNotifier<ThemeMode> _themeModeNotifier;
 
   final _bowCtrl = TextEditingController(text: defaultBow);
   final _drawLengthCtrl = TextEditingController(text: defaultDrawLength);
   final _distanceCtrl = TextEditingController(text: '18');
   final _arrowCountCtrl = TextEditingController(text: '6');
   final _notesCtrl = TextEditingController();
-  final _backendUrlCtrl = TextEditingController();
   final _aiFocusCtrl = TextEditingController();
+
+  final AppModule _activeModule = AppModule.archery;
+  TrackerTab _activeTab = TrackerTab.catat;
 
   String _selectedTechnique = defaultTechnique;
   String _formDateWib = getTodayWib();
-  DateFilterMode _filterMode = DateFilterMode.all;
-  String _filterDateWib = '';
+
+  DateFilterMode _historyFilterMode = DateFilterMode.all;
+  String _historyFilterDateWib = '';
   String _trendDateWib = getTodayWib();
+
+  DateFilterMode _aiFilterMode = DateFilterMode.all;
+  String _aiFilterDateWib = '';
 
   List<int?> _arrowScores = List<int?>.filled(6, null, growable: true);
   int _activeArrowIndex = 0;
   final Set<String> _expandedArrowSessionIds = <String>{};
 
-  List<ArcherySession> _entries = <ArcherySession>[];
   bool _isBootstrapping = true;
   bool _showCsvPreview = false;
 
@@ -69,17 +87,28 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     categories: <String>[],
   );
 
+  List<ArcherySession> get _entries => _entriesNotifier.value;
+
   @override
   void initState() {
     super.initState();
     _storage = widget.storageService ?? StorageService();
     _aiClient = widget.aiClient ?? AiInsightClient();
     _fileTransfer = widget.fileTransferService ?? const FileTransferService();
+    _themeModeNotifier = ValueNotifier<ThemeMode>(widget.themeMode);
 
     _arrowCountCtrl.addListener(_onArrowCountChanged);
     _notesCtrl.addListener(_onNotesChanged);
 
     _bootstrap();
+  }
+
+  @override
+  void didUpdateWidget(covariant TrackerHomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.themeMode != widget.themeMode) {
+      _themeModeNotifier.value = widget.themeMode;
+    }
   }
 
   @override
@@ -90,8 +119,10 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     _distanceCtrl.dispose();
     _arrowCountCtrl.dispose();
     _notesCtrl.dispose();
-    _backendUrlCtrl.dispose();
     _aiFocusCtrl.dispose();
+    _entriesNotifier.dispose();
+    _backendUrlNotifier.dispose();
+    _themeModeNotifier.dispose();
     super.dispose();
   }
 
@@ -102,10 +133,28 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       return;
     }
     setState(() {
-      _entries = loadedEntries;
-      _backendUrlCtrl.text = savedUrl;
+      _entriesNotifier.value = loadedEntries;
+      _backendUrlNotifier.value = savedUrl;
       _isBootstrapping = false;
     });
+  }
+
+  void _setEntries(List<ArcherySession> next) {
+    _entriesNotifier.value = next;
+  }
+
+  void _handleThemeModeChanged(ThemeMode mode) {
+    _themeModeNotifier.value = mode;
+    widget.onThemeModeChanged?.call(mode);
+  }
+
+  void _cycleThemeMode() {
+    final next = switch (_themeModeNotifier.value) {
+      ThemeMode.dark => ThemeMode.light,
+      ThemeMode.light => ThemeMode.system,
+      ThemeMode.system => ThemeMode.dark,
+    };
+    _handleThemeModeChanged(next);
   }
 
   void _syncArrowScoreSlots(int count) {
@@ -155,61 +204,32 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   double get _computedAveragePerArrow =>
       _arrowScores.isEmpty ? 0 : _computedTotalScore / _arrowScores.length;
 
-  List<ArcherySession> get _filteredEntries {
-    final today = getTodayWib();
-    final cutoff7 = getDateDaysAgoWib(6);
-
-    final filtered = _entries.where((entry) {
-      switch (_filterMode) {
-        case DateFilterMode.today:
-          return entry.dateWib == today;
-        case DateFilterMode.sevenDays:
-          return entry.dateWib.compareTo(cutoff7) >= 0 &&
-              entry.dateWib.compareTo(today) <= 0;
-        case DateFilterMode.specificDate:
-          return _filterDateWib.isEmpty || entry.dateWib == _filterDateWib;
-        case DateFilterMode.all:
-          return true;
-      }
-    }).toList();
-
-    filtered.sort((a, b) {
-      final dateCmp = b.dateWib.compareTo(a.dateWib);
-      if (dateCmp != 0) {
-        return dateCmp;
-      }
-      return b.createdAt.compareTo(a.createdAt);
-    });
-
-    return filtered;
-  }
-
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) {
-      return '$bytes B';
-    }
-    return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  }
-
-  void _showToast(String message, {bool isError = false, bool isWarning = false}) {
+  void _showToast(
+    String message, {
+    bool isError = false,
+    bool isWarning = false,
+    SnackBarAction? action,
+  }) {
     if (!mounted) {
       return;
     }
+    final palette = KemanPalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isError
-        ? const Color(0xFF281917)
+        ? (isDark ? const Color(0xFF281917) : const Color(0xFFFDF0EE))
         : isWarning
-            ? const Color(0xFF241F15)
-            : const Color(0xFF1B241E);
+            ? (isDark ? const Color(0xFF241F15) : const Color(0xFFFAF3E3))
+            : (isDark ? const Color(0xFF1B241E) : const Color(0xFFEDF6F0));
     final border = isError
-        ? const Color(0x73CF6B5F)
+        ? palette.dangerBorder
         : isWarning
-            ? KemanColors.borderAccent
-            : const Color(0x7373A987);
+            ? palette.borderAccent
+            : palette.successBorder;
     final textColor = isError
-        ? const Color(0xFFF3B5AD)
+        ? palette.dangerText
         : isWarning
-            ? KemanColors.accentTextLight
-            : const Color(0xFFC2E2CD);
+            ? palette.accentTextLight
+            : palette.successText;
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -220,8 +240,12 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
             borderRadius: BorderRadius.circular(10),
             side: BorderSide(color: border),
           ),
-          content: Text(message, style: TextStyle(color: textColor, fontSize: 13.5)),
-          duration: const Duration(seconds: 3),
+          content: Text(
+            message,
+            style: TextStyle(color: textColor, fontSize: 13.5),
+          ),
+          action: action,
+          duration: Duration(seconds: action != null ? 4 : 3),
         ),
       );
   }
@@ -245,12 +269,13 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   }
 
   Future<void> _pickDate({
+    required BuildContext dialogContext,
     required String initialDateWib,
     required ValueChanged<String> onPicked,
   }) async {
     final initial = DateTime.tryParse(initialDateWib) ?? DateTime.now();
     final picked = await showDatePicker(
-      context: context,
+      context: dialogContext,
       initialDate: initial,
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
@@ -266,9 +291,12 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   Future<void> _saveSession() async {
     final bow = _bowCtrl.text.trim();
     final drawLength = formatDrawLength(
-      _drawLengthCtrl.text.trim().isEmpty ? defaultDrawLength : _drawLengthCtrl.text.trim(),
+      _drawLengthCtrl.text.trim().isEmpty
+          ? defaultDrawLength
+          : _drawLengthCtrl.text.trim(),
     );
-    final distanceM = double.tryParse(_distanceCtrl.text.trim().replaceAll(',', '.'));
+    final distanceM =
+        double.tryParse(_distanceCtrl.text.trim().replaceAll(',', '.'));
     final arrowCount = int.tryParse(_arrowCountCtrl.text.trim());
 
     if (bow.isEmpty) {
@@ -321,30 +349,57 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
 
     HapticFeedback.lightImpact();
     setState(() {
-      _entries = <ArcherySession>[newSession, ..._entries];
+      _setEntries(<ArcherySession>[newSession, ..._entries]);
       _arrowScores = List<int?>.filled(filledScores.length, null, growable: true);
       _activeArrowIndex = 0;
       _notesCtrl.clear();
     });
     await _persistEntries();
+    if (!mounted) {
+      return;
+    }
 
     final totalRedacted = cleanBow.redactedCount + cleanNotes.redactedCount;
+    final viewHistoryAction = SnackBarAction(
+      label: 'Lihat Riwayat',
+      textColor: KemanPalette.of(context).accent,
+      onPressed: () {
+        if (mounted) {
+          setState(() => _activeTab = TrackerTab.riwayat);
+        }
+      },
+    );
+
     if (totalRedacted > 0) {
       _showToast(
         'Sesi disimpan. $totalRedacted pola sensitif otomatis disamarkan.',
         isWarning: true,
+        action: viewHistoryAction,
       );
     } else {
-      _showToast('Sesi panahan berhasil disimpan di perangkat.');
+      _showToast(
+        'Sesi panahan berhasil disimpan di perangkat.',
+        action: viewHistoryAction,
+      );
     }
   }
 
   Future<void> _deleteEntry(String id) async {
     setState(() {
-      _entries = _entries.where((e) => e.id != id).toList();
+      _setEntries(_entries.where((e) => e.id != id).toList());
     });
     await _persistEntries();
     _showToast('Sesi dihapus.', isWarning: true);
+  }
+
+  void _toggleArrowsExpanded(String id) {
+    setState(() {
+      if (_expandedArrowSessionIds.contains(id)) {
+        _expandedArrowSessionIds.remove(id);
+      } else {
+        _expandedArrowSessionIds.add(id);
+      }
+    });
   }
 
   ({int added, int updated}) _mergeEntries(List<ArcherySession> incoming) {
@@ -361,8 +416,17 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       }
       byId[item.id] = item;
     }
-    _entries = byId.values.toList();
+    _setEntries(byId.values.toList());
     return (added: added, updated: updated);
+  }
+
+  Future<void> _saveBackendUrl(String url) async {
+    final trimmed = url.trim();
+    _backendUrlNotifier.value = trimmed;
+    await _storage.saveBackendUrl(trimmed);
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _handleBackupJson() async {
@@ -396,21 +460,25 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
         mimeType: 'application/json',
         subject: 'Backup JSON Keman Tracker',
       );
-      _showToast('Backup JSON siap disimpan/dibagikan (${sanitizedEntries.length} sesi).');
+      _showToast(
+        'Backup JSON siap disimpan/dibagikan (${sanitizedEntries.length} sesi).',
+      );
     } catch (e) {
       _showToast('Gagal menyiapkan backup JSON: $e', isError: true);
     }
   }
 
-  Future<void> _handleExportCsv() async {
-    final filtered = _filteredEntries;
-    if (filtered.isEmpty) {
-      _showToast('Tidak ada data pada filter aktif untuk diekspor.', isWarning: true);
+  Future<void> _handleExportCsv(List<ArcherySession> scopedEntries) async {
+    if (scopedEntries.isEmpty) {
+      _showToast(
+        'Tidak ada data pada cakupan ekspor yang dipilih.',
+        isWarning: true,
+      );
       return;
     }
 
     try {
-      final report = exportEntriesToSanitizedCsv(filtered);
+      final report = exportEntriesToSanitizedCsv(scopedEntries);
       final filename = 'archery-log-${getTodayWib()}.csv';
       await _fileTransfer.shareTextFile(
         content: report.csv,
@@ -421,7 +489,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       final info = report.redactedCount > 0
           ? ' (${report.redactedCount} pola disamarkan)'
           : ' (bersih)';
-      _showToast('Export CSV siap: ${filtered.length} sesi$info.');
+      _showToast('Export CSV siap: ${scopedEntries.length} sesi$info.');
     } catch (e) {
       _showToast('Gagal mengekspor CSV: $e', isError: true);
     }
@@ -452,7 +520,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
 
   Future<void> _handleLoadSampleCsv() async {
     try {
-      final csvText = await rootBundle.loadString('assets/sample-archery-log.csv');
+      final csvText =
+          await rootBundle.loadString('assets/sample-archery-log.csv');
       final imported = importCsvToEntries(csvText);
       final stats = _mergeEntries(imported.entries);
       setState(() {});
@@ -465,10 +534,11 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     }
   }
 
-  Future<void> _confirmResetDaily() async {
-    final targetDate = _filterMode == DateFilterMode.specificDate && _filterDateWib.isNotEmpty
-        ? _filterDateWib
-        : getTodayWib();
+  Future<void> _confirmResetDate(
+    BuildContext dialogContext,
+    String targetDate,
+  ) async {
+    final palette = KemanPalette.of(dialogContext);
     final count = _entries.where((e) => e.dateWib == targetDate).length;
 
     if (count == 0) {
@@ -477,22 +547,25 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     }
 
     final confirmed = await showDialog<bool>(
-      context: context,
+      context: dialogContext,
       builder: (ctx) => AlertDialog(
         title: const Text('Konfirmasi Reset Harian'),
         content: Text(
           'Hapus $count catatan latihan pada tanggal $targetDate (WIB)? Pastikan Anda sudah menyimpan Backup JSON atau Export CSV terlebih dahulu.',
-          style: const TextStyle(color: KemanColors.textSecondary, height: 1.45),
+          style: TextStyle(color: palette.textSecondary, height: 1.45),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal', style: TextStyle(color: KemanColors.textSecondary)),
+            child: Text(
+              'Batal',
+              style: TextStyle(color: palette.textSecondary),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: KemanColors.dangerSolid,
-              foregroundColor: const Color(0xFFFFF5F3),
+              backgroundColor: palette.dangerSolid,
+              foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Ya, Hapus Log'),
@@ -504,7 +577,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     if (confirmed == true) {
       HapticFeedback.mediumImpact();
       setState(() {
-        _entries = _entries.where((e) => e.dateWib != targetDate).toList();
+        _setEntries(_entries.where((e) => e.dateWib != targetDate).toList());
       });
       await _persistEntries();
       _showToast(
@@ -519,7 +592,11 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       return;
     }
 
-    final filtered = _filteredEntries;
+    final filtered = filterSessionsByDate(
+      _entries,
+      mode: _aiFilterMode,
+      specificDateWib: _aiFilterDateWib,
+    );
     if (filtered.isEmpty) {
       setState(() {
         _aiStatusMessage =
@@ -529,24 +606,23 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       return;
     }
 
-    final backendUrl = _backendUrlCtrl.text.trim();
-    await _storage.saveBackendUrl(backendUrl);
-
     final report = exportEntriesToSanitizedCsv(filtered);
     setState(() {
       _aiLoading = true;
       _aiResult = null;
-      _aiStatusMessage = 'Mengirim CSV tersanitasi ke POST /api/tracker-insight...';
+      _aiStatusMessage =
+          'Mengirim CSV tersanitasi ke POST /api/tracker-insight...';
       _aiStatusIsError = false;
     });
 
     try {
-      final dateFilterLabel = _filterMode == DateFilterMode.specificDate && _filterDateWib.isNotEmpty
-          ? _filterDateWib
-          : _filterMode.name;
+      final dateFilterLabel =
+          _aiFilterMode == DateFilterMode.specificDate && _aiFilterDateWib.isNotEmpty
+              ? _aiFilterDateWib
+              : _aiFilterMode.name;
 
       final result = await _aiClient.requestTrackerInsight(
-        endpointUrl: backendUrl,
+        endpointUrl: _backendUrlNotifier.value,
         csv: report.csv,
         focus: _aiFocusCtrl.text.trim(),
         dateFilter: dateFilterLabel,
@@ -577,1328 +653,483 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     }
   }
 
+  void _openSettingsPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => SettingsDataPage(
+          entriesListenable: _entriesNotifier,
+          themeModeListenable: _themeModeNotifier,
+          backendUrlListenable: _backendUrlNotifier,
+          onThemeModeChanged: _handleThemeModeChanged,
+          onSaveBackendUrl: _saveBackendUrl,
+          onBackupJson: _handleBackupJson,
+          onExportCsv: _handleExportCsv,
+          onImportCsv: _handleImportCsv,
+          onLoadSampleCsv: _handleLoadSampleCsv,
+          onConfirmResetDate: (date) => _confirmResetDate(routeContext, date),
+          onPickDate: ({
+            required String initialDateWib,
+            required ValueChanged<String> onPicked,
+          }) =>
+              _pickDate(
+            dialogContext: routeContext,
+            initialDateWib: initialDateWib,
+            onPicked: onPicked,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredEntries;
-    final csvReport = filtered.isEmpty
-        ? const CsvSanitizeReport(csv: '', redactedCount: 0, categories: [], rowCount: 0)
-        : exportEntriesToSanitizedCsv(filtered);
-    final payloadBytes = filtered.isEmpty
-        ? 0
-        : utf8.encode(jsonEncode(<String, String>{'csv': csvReport.csv})).length;
-
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -1.15),
-            radius: 1.15,
-            colors: <Color>[Color(0x16D4A259), KemanColors.canvas],
-          ),
-        ),
-        child: SafeArea(
-          child: _isBootstrapping
-              ? const Center(
-                  child: CircularProgressIndicator(color: KemanColors.accent),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isDexWide = constraints.maxWidth >= 900;
-                    final horizontalPad = isDexWide ? 28.0 : 16.0;
-
-                    return CallbackShortcuts(
-                      bindings: <ShortcutActivator, VoidCallback>{
-                        const SingleActivator(LogicalKeyboardKey.enter, control: true):
-                            _saveSession,
-                        const SingleActivator(LogicalKeyboardKey.enter, meta: true):
-                            _saveSession,
-                      },
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPad,
-                          14,
-                          horizontalPad,
-                          32,
-                        ),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1280),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                _buildHeader(),
-                                const SizedBox(height: 14),
-                                _buildSafetyBanner(),
-                                const SizedBox(height: 16),
-                                if (isDexWide)
-                                  Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      SizedBox(
-                                        width: 390,
-                                        child: _buildFormPanel(showShortcutHint: true),
-                                      ),
-                                      const SizedBox(width: 20),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: <Widget>[
-                                            _buildSummaryStrip(filtered, wide: true),
-                                            const SizedBox(height: 16),
-                                            _buildHistoryPanel(filtered),
-                                            const SizedBox(height: 16),
-                                            ScoreTrendCard(
-                                              entries: _entries,
-                                              selectedDateWib: _trendDateWib,
-                                              onPickDate: () => _pickDate(
-                                                initialDateWib: _trendDateWib,
-                                                onPicked: (d) =>
-                                                    setState(() => _trendDateWib = d),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 16),
-                                            _buildAiInsightPanel(csvReport, payloadBytes),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                else
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: <Widget>[
-                                      _buildFormPanel(showShortcutHint: false),
-                                      const SizedBox(height: 16),
-                                      _buildSummaryStrip(filtered, wide: false),
-                                      const SizedBox(height: 16),
-                                      _buildHistoryPanel(filtered),
-                                      const SizedBox(height: 16),
-                                      ScoreTrendCard(
-                                        entries: _entries,
-                                        selectedDateWib: _trendDateWib,
-                                        onPickDate: () => _pickDate(
-                                          initialDateWib: _trendDateWib,
-                                          onPicked: (d) =>
-                                              setState(() => _trendDateWib = d),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      _buildAiInsightPanel(csvReport, payloadBytes),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ),
+    final palette = KemanPalette.of(context);
+    final todayEntries = filterSessionsByDate(
+      _entries,
+      mode: DateFilterMode.today,
     );
-  }
+    final historyFiltered = filterSessionsByDate(
+      _entries,
+      mode: _historyFilterMode,
+      specificDateWib: _historyFilterDateWib,
+    );
+    final aiFiltered = filterSessionsByDate(
+      _entries,
+      mode: _aiFilterMode,
+      specificDateWib: _aiFilterDateWib,
+    );
 
-  Widget _buildHeader() {
-    return Row(
-      children: <Widget>[
-        const KemanBowMark(size: 38),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Keman Tracker',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                  color: KemanColors.textPrimary,
-                ),
-              ),
-              Text(
-                'Panahan Tradisional · Log Sesi',
-                style: TextStyle(fontSize: 12.5, color: KemanColors.textSecondary),
-              ),
-            ],
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDexWide = constraints.maxWidth >= 900;
+
+        final indexedContent = IndexedStack(
+          index: _activeTab.index,
           children: <Widget>[
-            const Text(
-              'WIB',
-              style: TextStyle(
-                fontSize: 10.5,
-                letterSpacing: 1.0,
-                color: KemanColors.textMuted,
+            CatatTab(
+              isDexWide: isDexWide,
+              bowController: _bowCtrl,
+              drawLengthController: _drawLengthCtrl,
+              distanceController: _distanceCtrl,
+              arrowCountController: _arrowCountCtrl,
+              notesController: _notesCtrl,
+              selectedTechnique: _selectedTechnique,
+              formDateWib: _formDateWib,
+              arrowScores: _arrowScores,
+              activeArrowIndex: _activeArrowIndex,
+              computedTotalScore: _computedTotalScore,
+              computedAveragePerArrow: _computedAveragePerArrow,
+              notesSanitizePreview: _notesSanitizePreview,
+              todayEntries: todayEntries,
+              expandedArrowSessionIds: _expandedArrowSessionIds,
+              onTechniqueChanged: (val) =>
+                  setState(() => _selectedTechnique = val),
+              onPickFormDate: () => _pickDate(
+                dialogContext: context,
+                initialDateWib: _formDateWib,
+                onPicked: (d) => setState(() => _formDateWib = d),
               ),
-            ),
-            Text(
-              getTodayWib(),
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: KemanColors.textPrimary,
-                fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSafetyBanner() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: KemanColors.bannerBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: KemanColors.borderAccent),
-      ),
-      child: const Row(
-        children: <Widget>[
-          Icon(Icons.shield_outlined, size: 19, color: KemanColors.accent),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Pastikan catatan log sudah disanitasi sebelum diekspor.',
-              style: TextStyle(
-                color: Color(0xFFE8CFA3),
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _panelCard({required Widget child}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: KemanColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: KemanColors.borderSubtle),
-      ),
-      child: child,
-    );
-  }
-
-  Widget _fieldLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w500,
-          color: KemanColors.textSecondary,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPresetChip(String label, VoidCallback onTap, {Key? key}) {
-    return InkWell(
-      key: key,
-      borderRadius: BorderRadius.circular(6),
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 30, minWidth: 38),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: KemanColors.elevated,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: KemanColors.borderSubtle),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 11.5,
-            color: KemanColors.textSecondary,
-            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFormPanel({required bool showShortcutHint}) {
-    return _panelCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              const Expanded(
-                child: Text(
-                  'Input Sesi Cepat',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              ),
-              if (showShortcutHint)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: KemanColors.borderSubtle),
-                  ),
-                  child: const Text(
-                    'Ctrl+Enter',
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 11,
-                      color: KemanColors.textMuted,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _fieldLabel('Busur'),
-          TextField(
-            controller: _bowCtrl,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 14),
-          _fieldLabel('Draw Length'),
-          TextField(
-            controller: _drawLengthCtrl,
-            style: const TextStyle(fontFamily: 'monospace'),
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 7),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: drawLengthPresets
-                .map(
-                  (preset) => _buildPresetChip(
-                    preset,
-                    () => setState(() => _drawLengthCtrl.text = preset),
-                  ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _fieldLabel('Teknik'),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: _selectedTechnique,
-                      dropdownColor: KemanColors.elevated,
-                      decoration: const InputDecoration(
-                        contentPadding: EdgeInsets.symmetric(horizontal: 11, vertical: 12),
-                      ),
-                      items: techniqueOptions
-                          .map(
-                            (tech) => DropdownMenuItem(
-                              value: tech,
-                              child: Text(tech, overflow: TextOverflow.ellipsis),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _selectedTechnique = val);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _fieldLabel('Tanggal (WIB)'),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => _pickDate(
-                        initialDateWib: _formDateWib,
-                        onPicked: (d) => setState(() => _formDateWib = d),
-                      ),
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          contentPadding: EdgeInsets.symmetric(horizontal: 11, vertical: 12),
-                          suffixIconConstraints: BoxConstraints(minWidth: 32, minHeight: 32),
-                          suffixIcon: Icon(
-                            Icons.calendar_today_outlined,
-                            size: 16,
-                            color: KemanColors.textSecondary,
-                          ),
-                        ),
-                        child: Text(
-                          _formDateWib,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 13,
-                            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _fieldLabel('Jarak (m)'),
-          TextField(
-            controller: _distanceCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 7),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: distancePresets
-                .map(
-                  (d) => _buildPresetChip(
-                    '${d}m',
-                    () => setState(() => _distanceCtrl.text = '$d'),
-                  ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: 14),
-          _fieldLabel('Jumlah Anak Panah'),
-          Row(
-            children: <Widget>[
-              _stepperButton(
-                label: '−',
-                onTap: () {
-                  final cur = int.tryParse(_arrowCountCtrl.text.trim()) ?? 1;
-                  final next = cur > 1 ? cur - 1 : 1;
-                  setState(() {
-                    _arrowCountCtrl.text = '$next';
-                    _syncArrowScoreSlots(next);
-                  });
-                },
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const Key('arrow_count_input'),
-                  controller: _arrowCountCtrl,
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
-                  ],
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 15,
-                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _stepperButton(
-                label: '+',
-                onTap: () {
-                  final cur = int.tryParse(_arrowCountCtrl.text.trim()) ?? 0;
-                  final next = cur < maxArrowsPerSession
-                      ? cur + 1
-                      : maxArrowsPerSession;
-                  setState(() {
-                    _arrowCountCtrl.text = '$next';
-                    _syncArrowScoreSlots(next);
-                  });
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: arrowCountPresets
-                .map(
-                  (c) => _buildPresetChip(
-                    '$c',
-                    () => setState(() {
-                      _arrowCountCtrl.text = '$c';
-                      _syncArrowScoreSlots(c);
-                    }),
-                    key: Key('arrow_count_preset_$c'),
-                  ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: 14),
-          ArrowScoresInput(
-            scores: _arrowScores,
-            activeIndex: _activeArrowIndex,
-            onScoreChanged: (idx, score) {
-              setState(() {
+              onDrawLengthPreset: (preset) =>
+                  setState(() => _drawLengthCtrl.text = preset),
+              onDistancePreset: (d) =>
+                  setState(() => _distanceCtrl.text = '$d'),
+              onArrowCountChanged: (count) => setState(() {
+                _arrowCountCtrl.text = '$count';
+                _syncArrowScoreSlots(count);
+              }),
+              onArrowScoreChanged: (idx, score) => setState(() {
                 if (idx >= 0 && idx < _arrowScores.length) {
                   _arrowScores[idx] = score;
                 }
-              });
-            },
-            onActiveIndexChanged: (idx) {
-              setState(() {
+              }),
+              onActiveArrowIndexChanged: (idx) => setState(() {
                 if (_arrowScores.isNotEmpty) {
                   _activeArrowIndex = idx.clamp(0, _arrowScores.length - 1);
                 }
-              });
-            },
-            onClearAll: () {
-              setState(() {
+              }),
+              onClearArrowScores: () => setState(() {
                 _arrowScores = List<int?>.filled(
                   _arrowScores.length,
                   null,
                   growable: true,
                 );
                 _activeArrowIndex = 0;
-              });
-            },
-          ),
-          const SizedBox(height: 14),
-          _fieldLabel('Total Skor'),
-          Container(
-            key: const Key('total_score_display'),
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            decoration: BoxDecoration(
-              color: KemanColors.input,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: KemanColors.borderStrong),
+              }),
+              onSaveSession: _saveSession,
+              onResetForm: _resetFormToDefaults,
+              onOpenRiwayat: () =>
+                  setState(() => _activeTab = TrackerTab.riwayat),
+              onToggleArrowsExpanded: _toggleArrowsExpanded,
+              onDeleteEntry: _deleteEntry,
             ),
-            child: Row(
-              children: <Widget>[
-                Text(
-                  '$_computedTotalScore',
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: KemanColors.accent,
-                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'pts · otomatis (A1–A${_arrowScores.length})',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12,
-                      color: KemanColors.textMuted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            'Rata-rata: ${formatDecimalId(_computedAveragePerArrow)} poin / panah',
-            key: const Key('average_score_display'),
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 12,
-              color: KemanColors.textMuted,
-              fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _fieldLabel('Catatan Rilis'),
-          TextField(
-            key: const Key('notes_input'),
-            controller: _notesCtrl,
-            minLines: 3,
-            maxLines: 5,
-            maxLength: 1000,
-            decoration: const InputDecoration(
-              hintText:
-                  'Contoh: thumb ring pas, khatra stabil, sedikit dorong bahu depan di akhir rilis.',
-              counterText: '',
-            ),
-          ),
-          if (_notesSanitizePreview.redactedCount > 0) ...<Widget>[
-            const SizedBox(height: 6),
-            Text(
-              'Terdeteksi ${_notesSanitizePreview.redactedCount} pola sensitif (${_notesSanitizePreview.categories.join(', ')}) — akan disamarkan otomatis saat simpan/ekspor.',
-              style: const TextStyle(
-                color: Color(0xFFE6BE78),
-                fontSize: 12,
-                height: 1.35,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    backgroundColor: KemanColors.accent,
-                    foregroundColor: KemanColors.accentInk,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                  ),
-                  onPressed: _saveSession,
-                  child: const Text('Simpan Sesi'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  foregroundColor: KemanColors.textSecondary,
-                  side: const BorderSide(color: KemanColors.borderSubtle),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: _resetFormToDefaults,
-                child: const Text('Reset Form'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _stepperButton({required String label, required VoidCallback onTap}) {
-    return SizedBox(
-      width: 46,
-      height: 46,
-      child: OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          padding: EdgeInsets.zero,
-          backgroundColor: KemanColors.elevated,
-          foregroundColor: KemanColors.textPrimary,
-          side: const BorderSide(color: KemanColors.borderStrong),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-        onPressed: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: Text(label, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
-      ),
-    );
-  }
-
-  Widget _buildSummaryStrip(List<ArcherySession> filtered, {required bool wide}) {
-    final sessions = filtered.length;
-    final arrows = filtered.fold<int>(0, (sum, e) => sum + e.arrowCount);
-    final score = filtered.fold<double>(0, (sum, e) => sum + e.totalScore);
-    final avg = arrows > 0 ? score / arrows : 0.0;
-
-    final cells = <Widget>[
-      _metricTile('SESI', '$sessions'),
-      _metricTile('TOTAL PANAH', '$arrows'),
-      _metricTile('TOTAL SKOR', formatNumberValue(score)),
-      _metricTile('RATA-RATA / PANAH', formatDecimalId(avg), accent: true),
-    ];
-
-    return Container(
-      decoration: BoxDecoration(
-        color: KemanColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: KemanColors.borderSubtle),
-      ),
-      child: wide
-          ? Row(
-              children: cells
-                  .asMap()
-                  .entries
-                  .map(
-                    (entry) => Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: entry.key == 0
-                              ? null
-                              : const Border(
-                                  left: BorderSide(color: KemanColors.borderSubtle),
-                                ),
-                        ),
-                        child: entry.value,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            )
-          : Column(
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(child: cells[0]),
-                    Container(width: 1, height: 64, color: KemanColors.borderSubtle),
-                    Expanded(child: cells[1]),
-                  ],
-                ),
-                Container(height: 1, color: KemanColors.borderSubtle),
-                Row(
-                  children: <Widget>[
-                    Expanded(child: cells[2]),
-                    Container(width: 1, height: 64, color: KemanColors.borderSubtle),
-                    Expanded(child: cells[3]),
-                  ],
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _metricTile(String label, String value, {bool accent = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              letterSpacing: 0.7,
-              color: KemanColors.textMuted,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 21,
-              fontWeight: FontWeight.w600,
-              color: accent ? KemanColors.accent : KemanColors.textPrimary,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterPill(String label, bool active, VoidCallback onTap) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? KemanColors.accentSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: active ? KemanColors.borderAccent : KemanColors.borderSubtle,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w500,
-            color: active ? KemanColors.accentTextLight : KemanColors.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHistoryPanel(List<ArcherySession> filtered) {
-    return _panelCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const Text(
-            'Riwayat Latihan',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              _buildFilterPill(
-                'Hari Ini',
-                _filterMode == DateFilterMode.today,
-                () => setState(() => _filterMode = DateFilterMode.today),
-              ),
-              _buildFilterPill(
-                '7 Hari',
-                _filterMode == DateFilterMode.sevenDays,
-                () => setState(() => _filterMode = DateFilterMode.sevenDays),
-              ),
-              _buildFilterPill(
-                'Semua',
-                _filterMode == DateFilterMode.all,
-                () => setState(() {
-                  _filterMode = DateFilterMode.all;
-                  _filterDateWib = '';
+            RiwayatTab(
+              isDexWide: isDexWide,
+              allEntries: _entries,
+              filteredEntries: historyFiltered,
+              filterMode: _historyFilterMode,
+              filterDateWib: _historyFilterDateWib,
+              trendDateWib: _trendDateWib,
+              expandedArrowSessionIds: _expandedArrowSessionIds,
+              onFilterModeChanged: (mode) => setState(() {
+                _historyFilterMode = mode;
+                if (mode == DateFilterMode.all) {
+                  _historyFilterDateWib = '';
+                }
+              }),
+              onPickFilterDate: () => _pickDate(
+                dialogContext: context,
+                initialDateWib: _historyFilterDateWib.isEmpty
+                    ? getTodayWib()
+                    : _historyFilterDateWib,
+                onPicked: (d) => setState(() {
+                  _historyFilterMode = DateFilterMode.specificDate;
+                  _historyFilterDateWib = d;
                 }),
               ),
-              _buildFilterPill(
-                _filterMode == DateFilterMode.specificDate && _filterDateWib.isNotEmpty
-                    ? _filterDateWib
-                    : 'Pilih Tanggal',
-                _filterMode == DateFilterMode.specificDate,
-                () => _pickDate(
-                  initialDateWib: _filterDateWib.isEmpty ? getTodayWib() : _filterDateWib,
-                  onPicked: (d) => setState(() {
-                    _filterMode = DateFilterMode.specificDate;
-                    _filterDateWib = d;
-                  }),
-                ),
+              onPickTrendDate: () => _pickDate(
+                dialogContext: context,
+                initialDateWib: _trendDateWib,
+                onPicked: (d) => setState(() => _trendDateWib = d),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: KemanColors.borderSubtle),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              _toolbarButton('Backup JSON', _handleBackupJson),
-              _toolbarButton('Export CSV', _handleExportCsv),
-              _toolbarButton('Import CSV', _handleImportCsv),
-              _toolbarButton('Muat Contoh CSV', _handleLoadSampleCsv, subtle: true),
-              _toolbarButton('Reset Harian', _confirmResetDaily, danger: true),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (filtered.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: KemanColors.borderStrong,
-                  style: BorderStyle.solid,
-                ),
-              ),
-              child: const Column(
-                children: <Widget>[
-                  Text(
-                    'Belum ada catatan pada filter ini',
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Simpan sesi pertama dari form input cepat, impor CSV, atau muat data contoh yang aman untuk mencoba fitur ekspor dan analisis.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: KemanColors.textSecondary),
-                  ),
-                ],
-              ),
-            )
-          else
-            Column(
-              children: filtered
-                  .map(
-                    (entry) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _buildSessionCard(entry),
-                    ),
-                  )
-                  .toList(),
+              onLoadSampleCsv: _handleLoadSampleCsv,
+              onToggleArrowsExpanded: _toggleArrowsExpanded,
+              onDeleteEntry: _deleteEntry,
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _toolbarButton(
-    String label,
-    VoidCallback onPressed, {
-    bool danger = false,
-    bool subtle = false,
-  }) {
-    final bg = danger
-        ? KemanColors.dangerBg
-        : subtle
-            ? Colors.transparent
-            : KemanColors.elevated;
-    final fg = danger
-        ? KemanColors.danger
-        : subtle
-            ? KemanColors.textSecondary
-            : KemanColors.textPrimary;
-    final border = danger
-        ? const Color(0x59CF6B5F)
-        : subtle
-            ? KemanColors.borderSubtle
-            : KemanColors.borderStrong;
-
-    return OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 40),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        backgroundColor: bg,
-        foregroundColor: fg,
-        side: BorderSide(color: border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-      ),
-      onPressed: onPressed,
-      child: Text(label),
-    );
-  }
-
-  Widget _buildSessionCard(ArcherySession entry) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: KemanColors.elevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: KemanColors.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      entry.bow,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: KemanColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 4,
-                      children: <String>[
-                        entry.dateWib,
-                        entry.technique,
-                        'DL ${entry.drawLength}',
-                        '${formatNumberValue(entry.distanceM)} m',
-                        '${entry.arrowCount} panah',
-                      ]
-                          .map(
-                            (part) => Text(
-                              part,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 11.5,
-                                color: KemanColors.textSecondary,
-                                fontFeatures: <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  Text(
-                    '${formatNumberValue(entry.totalScore)} pts',
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: KemanColors.accent,
-                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  Text(
-                    '${formatDecimalId(entry.averagePerArrow)} / panah',
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 11,
-                      color: KemanColors.textMuted,
-                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          if (entry.arrowScores.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 9),
-            _buildArrowScoreBadges(entry),
-          ],
-          if (entry.notes.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 9),
-            Text(
-              entry.notes,
-              style: const TextStyle(
-                fontSize: 13,
-                color: Color(0xFFCFCAC0),
-                height: 1.45,
-              ),
-            ),
-          ],
-          const SizedBox(height: 9),
-          const Divider(height: 1, color: Color(0x10ECE8DF)),
-          const SizedBox(height: 6),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  entry.id,
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 10.5,
-                    color: KemanColors.textMuted,
-                  ),
-                ),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 30),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  foregroundColor: KemanColors.textMuted,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => _deleteEntry(entry.id),
-                child: const Text('Hapus', style: TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildArrowScoreBadges(ArcherySession entry) {
-    final scores = entry.arrowScores;
-    final hasOverflow = scores.length > 12;
-    final isExpanded = _expandedArrowSessionIds.contains(entry.id);
-    final visibleCount = (!hasOverflow || isExpanded) ? scores.length : 12;
-
-    return Wrap(
-      spacing: 5,
-      runSpacing: 5,
-      children: <Widget>[
-        for (var i = 0; i < visibleCount; i += 1)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: scores[i] >= 9 ? KemanColors.accentSoft : KemanColors.input,
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(
-                color: scores[i] >= 9
-                    ? KemanColors.borderAccent
-                    : KemanColors.borderSubtle,
-              ),
-            ),
-            child: Text(
-              'A${i + 1}:${scores[i]}',
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 10.5,
-                color: scores[i] >= 9
-                    ? KemanColors.accentTextLight
-                    : KemanColors.textSecondary,
-                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        if (hasOverflow)
-          InkWell(
-            key: Key('toggle_arrows_${entry.id}'),
-            borderRadius: BorderRadius.circular(5),
-            onTap: () {
-              setState(() {
-                if (isExpanded) {
-                  _expandedArrowSessionIds.remove(entry.id);
-                } else {
-                  _expandedArrowSessionIds.add(entry.id);
+            AiInsightTab(
+              isDexWide: isDexWide,
+              filteredEntries: aiFiltered,
+              filterMode: _aiFilterMode,
+              filterDateWib: _aiFilterDateWib,
+              backendUrl: _backendUrlNotifier.value,
+              focusController: _aiFocusCtrl,
+              showCsvPreview: _showCsvPreview,
+              aiLoading: _aiLoading,
+              aiStatusMessage: _aiStatusMessage,
+              aiStatusIsError: _aiStatusIsError,
+              aiResult: _aiResult,
+              onFilterModeChanged: (mode) => setState(() {
+                _aiFilterMode = mode;
+                if (mode == DateFilterMode.all) {
+                  _aiFilterDateWib = '';
                 }
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: KemanColors.borderStrong),
+              }),
+              onPickFilterDate: () => _pickDate(
+                dialogContext: context,
+                initialDateWib:
+                    _aiFilterDateWib.isEmpty ? getTodayWib() : _aiFilterDateWib,
+                onPicked: (d) => setState(() {
+                  _aiFilterMode = DateFilterMode.specificDate;
+                  _aiFilterDateWib = d;
+                }),
               ),
-              child: Text(
-                isExpanded ? 'Ringkas' : '+${scores.length - 12} lainnya',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: KemanColors.textSecondary,
-                ),
+              onOpenSettings: _openSettingsPage,
+              onToggleCsvPreview: () =>
+                  setState(() => _showCsvPreview = !_showCsvPreview),
+              onRequestInsight: _handleRequestInsight,
+              onCancelInsight: _aiClient.cancelActiveRequest,
+            ),
+          ],
+        );
+
+        final wrappedBody = DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0, -1.2),
+              radius: 1.15,
+              colors: <Color>[palette.headerGlow, palette.canvas],
+            ),
+          ),
+          child: _isBootstrapping
+              ? Center(
+                  child: CircularProgressIndicator(color: palette.accent),
+                )
+              : indexedContent,
+        );
+
+        return CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+              if (_activeTab == TrackerTab.catat) {
+                _saveSession();
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
+              if (_activeTab == TrackerTab.catat) {
+                _saveSession();
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.digit1, control: true): () {
+              setState(() => _activeTab = TrackerTab.catat);
+            },
+            const SingleActivator(LogicalKeyboardKey.digit2, control: true): () {
+              setState(() => _activeTab = TrackerTab.riwayat);
+            },
+            const SingleActivator(LogicalKeyboardKey.digit3, control: true): () {
+              setState(() => _activeTab = TrackerTab.aiInsight);
+            },
+            const SingleActivator(LogicalKeyboardKey.comma, control: true):
+                _openSettingsPage,
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              key: _scaffoldKey,
+              appBar: isDexWide ? null : _buildMobileAppBar(palette),
+              drawer: KemanNavigationDrawer(
+                activeModule: _activeModule,
+                activeTab: _activeTab,
+                themeMode: _themeModeNotifier.value,
+                onSelectTab: (tab) => setState(() => _activeTab = tab),
+                onOpenSettings: _openSettingsPage,
+                onThemeModeChanged: _handleThemeModeChanged,
+              ),
+              bottomNavigationBar: isDexWide ? null : _buildBottomNavBar(palette),
+              body: SafeArea(
+                top: isDexWide,
+                bottom: false,
+                child: isDexWide
+                    ? Row(
+                        children: <Widget>[
+                          _buildNavigationRail(palette),
+                          const VerticalDivider(width: 1),
+                          Expanded(
+                            child: Column(
+                              children: <Widget>[
+                                _buildDexHeader(palette),
+                                Expanded(child: wrappedBody),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    : wrappedBody,
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  PreferredSizeWidget _buildMobileAppBar(KemanPalette palette) {
+    return AppBar(
+      titleSpacing: 4,
+      leading: IconButton(
+        key: const Key('open_drawer_btn'),
+        tooltip: 'Buka Menu',
+        icon: const Icon(Icons.menu),
+        onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+      ),
+      title: Row(
+        children: <Widget>[
+          const KemanBowMark(size: 32),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'Keman Tracker',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                Text(
+                  _activeTab.subtitle,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(right: 14),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Text(
+                'WIB',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  letterSpacing: 0.9,
+                  color: palette.textMuted,
+                ),
+              ),
+              Text(
+                getTodayWib(),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: palette.textPrimary,
+                  fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildAiInsightPanel(CsvSanitizeReport csvReport, int payloadBytes) {
-    final isOver = payloadBytes > maxPayloadBytes;
+  Widget _buildBottomNavBar(KemanPalette palette) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: palette.borderSubtle)),
+      ),
+      child: NavigationBar(
+        key: const Key('nav_bar'),
+        selectedIndex: _activeTab.index,
+        onDestinationSelected: (idx) =>
+            setState(() => _activeTab = TrackerTab.values[idx]),
+        destinations: <NavigationDestination>[
+          for (final tab in TrackerTab.values)
+            NavigationDestination(
+              key: Key('nav_bar_${tab.name}'),
+              icon: Icon(tab.icon),
+              selectedIcon: Icon(tab.selectedIcon),
+              label: tab.label,
+            ),
+        ],
+      ),
+    );
+  }
 
-    return _panelCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildNavigationRail(KemanPalette palette) {
+    final themeIcon = switch (_themeModeNotifier.value) {
+      ThemeMode.dark => Icons.dark_mode_outlined,
+      ThemeMode.light => Icons.light_mode_outlined,
+      ThemeMode.system => Icons.brightness_auto_outlined,
+    };
+
+    return NavigationRail(
+      key: const Key('nav_rail'),
+      selectedIndex: _activeTab.index,
+      labelType: NavigationRailLabelType.all,
+      onDestinationSelected: (idx) =>
+          setState(() => _activeTab = TrackerTab.values[idx]),
+      leading: Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 14),
+        child: Column(
+          children: <Widget>[
+            IconButton(
+              key: const Key('open_drawer_btn'),
+              tooltip: 'Buka Menu & Modul',
+              icon: const Icon(Icons.menu),
+              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+            ),
+            const SizedBox(height: 8),
+            const KemanBowMark(size: 36),
+          ],
+        ),
+      ),
+      destinations: <NavigationRailDestination>[
+        for (final tab in TrackerTab.values)
+          NavigationRailDestination(
+            icon: Icon(tab.icon),
+            selectedIcon: Icon(tab.selectedIcon),
+            label: Text(tab.label),
+          ),
+      ],
+      trailing: Expanded(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                IconButton(
+                  key: const Key('rail_theme_btn'),
+                  tooltip: 'Ganti Tema (Gelap / Terang / Sistem)',
+                  icon: Icon(themeIcon, color: palette.textSecondary),
+                  onPressed: _cycleThemeMode,
+                ),
+                const SizedBox(height: 4),
+                IconButton(
+                  key: const Key('rail_settings_btn'),
+                  tooltip: 'Pengaturan & Data (Ctrl+,)',
+                  icon: Icon(
+                    Icons.settings_outlined,
+                    color: palette.textSecondary,
+                  ),
+                  onPressed: _openSettingsPage,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDexHeader(KemanPalette palette) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(bottom: BorderSide(color: palette.borderSubtle)),
+      ),
+      child: Row(
         children: <Widget>[
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    'AI Insight (Aman)',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'CSV disanitasi ulang sebelum dikirim (maks. 256 KB). API key hanya di server.',
-                    style: TextStyle(fontSize: 12, color: KemanColors.textSecondary),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isOver ? KemanColors.dangerBg : KemanColors.elevated,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: isOver ? const Color(0x73CF6B5F) : KemanColors.borderSubtle,
-                  ),
-                ),
-                child: Text(
-                  '${_formatBytes(payloadBytes)} / 256 KB',
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Keman Tracker · ${_activeTab.subtitle}',
                   style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 11.5,
-                    color: isOver ? KemanColors.danger : KemanColors.textSecondary,
-                    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.25,
+                    color: palette.textPrimary,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _fieldLabel('URL Backend AI (opsional, HTTPS)'),
-          TextField(
-            controller: _backendUrlCtrl,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              hintText: 'Contoh: https://api.domain-anda.id',
+                Text(
+                  'Modul ${_activeModule.label} · Ctrl+1/2/3 pindah tab · Ctrl+, pengaturan',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          _fieldLabel('Fokus Evaluasi (opsional)'),
-          TextField(
-            controller: _aiFocusCtrl,
-            maxLength: 200,
-            decoration: const InputDecoration(
-              hintText: 'Contoh: konsistensi rilis thumb-draw & jarak 18m',
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 46),
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  backgroundColor: KemanColors.accent,
-                  foregroundColor: KemanColors.accentInk,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              Text(
+                'WIB',
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 1.0,
+                  color: palette.textMuted,
                 ),
-                onPressed: _aiLoading ? null : _handleRequestInsight,
-                child: Text(_aiLoading ? 'Menganalisis...' : 'Analisis dengan AI'),
               ),
-              if (_aiLoading)
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                    foregroundColor: KemanColors.textSecondary,
-                    side: const BorderSide(color: KemanColors.borderSubtle),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: _aiClient.cancelActiveRequest,
-                  child: const Text('Batal'),
-                ),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 42),
-                  foregroundColor: KemanColors.textSecondary,
-                  side: const BorderSide(color: KemanColors.borderSubtle),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  textStyle: const TextStyle(fontSize: 12.5),
-                ),
-                onPressed: () => setState(() => _showCsvPreview = !_showCsvPreview),
-                child: Text(
-                  _showCsvPreview ? 'Tutup Pratinjau CSV' : 'Pratinjau CSV Tersanitasi',
+              Text(
+                getTodayWib(),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: palette.textPrimary,
+                  fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
-          if (_showCsvPreview) ...<Widget>[
-            const SizedBox(height: 12),
-            Container(
-              decoration: BoxDecoration(
-                color: KemanColors.input,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: KemanColors.borderSubtle),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: const BoxDecoration(
-                      color: KemanColors.elevated,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(10)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: <Widget>[
-                        const Text(
-                          'Payload CSV (sanitized_flag=true)',
-                          style: TextStyle(fontSize: 11.5, color: KemanColors.textSecondary),
-                        ),
-                        Text(
-                          '${csvReport.redactedCount} pola disamarkan',
-                          style: const TextStyle(fontSize: 11.5, color: KemanColors.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.all(12),
-                    child: SelectableText(
-                      csvReport.csv.isEmpty
-                          ? '(Tidak ada data sesi pada filter aktif)'
-                          : csvReport.csv,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11.5,
-                        color: Color(0xFFC9C3B8),
-                        height: 1.5,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (_aiStatusMessage != null) ...<Widget>[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: _aiStatusIsError ? KemanColors.dangerBg : KemanColors.accentSoft,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: _aiStatusIsError
-                      ? const Color(0x66CF6B5F)
-                      : KemanColors.borderAccent,
-                ),
-              ),
-              child: Text(
-                _aiStatusMessage!,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: _aiStatusIsError
-                      ? const Color(0xFFF3B5AD)
-                      : KemanColors.accentTextLight,
-                  height: 1.45,
-                ),
-              ),
-            ),
-          ],
-          if (_aiResult != null) ...<Widget>[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: KemanColors.input,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: KemanColors.borderStrong),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: <Widget>[
-                      Text(
-                        'Model: ${_aiResult!.model ?? 'Gemini'}',
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 11.5,
-                          color: KemanColors.textMuted,
-                        ),
-                      ),
-                      Text(
-                        'Sanitasi: ${_aiResult!.redactedCount} pola · ${_formatBytes(_aiResult!.payloadBytes)}',
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 11.5,
-                          color: KemanColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 18, color: KemanColors.borderSubtle),
-                  SelectableText(
-                    _aiResult!.insight.isEmpty
-                        ? 'Tidak ada ringkasan yang dikembalikan.'
-                        : _aiResult!.insight,
-                    style: const TextStyle(fontSize: 13.5, height: 1.55),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );

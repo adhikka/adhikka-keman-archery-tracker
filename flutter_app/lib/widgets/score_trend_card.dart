@@ -150,6 +150,7 @@ class _ScoreTrendCardState extends State<ScoreTrendCard> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = KemanPalette.of(context);
     final startDateWib = computeWindowStartDateWib(widget.selectedDateWib);
     final points = buildTrendPoints(
       widget.entries,
@@ -167,185 +168,183 @@ class _ScoreTrendCardState extends State<ScoreTrendCard> {
     final activePoint = activeIndex >= 0 ? points[activeIndex] : null;
     final yMax = computeTrendYAxisMax(points);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: KemanColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: KemanColors.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 8,
-            children: <Widget>[
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text(
-                    'Grafik Tren Latihan',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: KemanColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Total skor · $startDateWib s.d. ${widget.selectedDateWib}',
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 11.5,
-                      color: KemanColors.textSecondary,
-                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  backgroundColor: KemanColors.accentSoft,
-                  foregroundColor: KemanColors.accentTextLight,
-                  side: const BorderSide(color: KemanColors.borderAccent),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                onPressed: widget.onPickDate,
-                icon: const Icon(Icons.calendar_today_outlined, size: 15),
-                label: const Text('Pilih Tanggal'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (points.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
-              decoration: BoxDecoration(
-                color: KemanColors.input,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: KemanColors.borderStrong),
-              ),
-              child: Column(
-                children: <Widget>[
-                  const Text(
-                    'Belum ada data tren pada rentang ini',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: KemanColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Tidak ada sesi antara $startDateWib hingga ${widget.selectedDateWib}. Ketuk "Pilih Tanggal" untuk memilih tanggal lain.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: KemanColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else ...<Widget>[
-            Container(
-              height: 220,
-              padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-              decoration: BoxDecoration(
-                color: KemanColors.input,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: KemanColors.borderSubtle),
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) => _selectNearestPoint(
-                      details.localPosition.dx,
-                      constraints.maxWidth,
-                      points,
-                    ),
-                    child: CustomPaint(
-                      size: Size(constraints.maxWidth, constraints.maxHeight),
-                      painter: _ScoreTrendPainter(
-                        points: points,
-                        yMax: yMax,
-                        activeIndex: activeIndex,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (activePoint != null) ...<Widget>[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
-                  color: KemanColors.elevated,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: KemanColors.borderSubtle),
-                ),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: <Widget>[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      activePoint.dateWib,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                        color: KemanColors.textPrimary,
+                      'Grafik Tren Latihan',
+                      style: TextStyle(
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                        color: palette.textPrimary,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      '${formatNumberValue(activePoint.totalScore)} pts',
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12.5,
-                        color: KemanColors.accent,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    Text(
-                      '${formatDecimalId(activePoint.averagePerArrow)} / panah',
-                      style: const TextStyle(
+                      'Total skor · $startDateWib s.d. ${widget.selectedDateWib}',
+                      style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11.5,
-                        color: KemanColors.textSecondary,
-                        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    Text(
-                      '${activePoint.arrowCount} panah · ${formatNumberValue(activePoint.distanceM)} m',
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11.5,
-                        color: KemanColors.textSecondary,
-                        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                        color: palette.textSecondary,
+                        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
                 ),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    backgroundColor: palette.accentSoft,
+                    foregroundColor: palette.accentTextLight,
+                    side: BorderSide(color: palette.borderAccent),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: widget.onPickDate,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                  label: const Text('Pilih Tanggal'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (points.isEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
+                decoration: BoxDecoration(
+                  color: palette.input,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: palette.borderStrong),
+                ),
+                child: Column(
+                  children: <Widget>[
+                    Text(
+                      'Belum ada data tren pada rentang ini',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tidak ada sesi antara $startDateWib hingga ${widget.selectedDateWib}. Ketuk "Pilih Tanggal" untuk memilih tanggal lain.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...<Widget>[
+              Container(
+                height: 220,
+                padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
+                decoration: BoxDecoration(
+                  color: palette.input,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: palette.borderSubtle),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (details) => _selectNearestPoint(
+                        details.localPosition.dx,
+                        constraints.maxWidth,
+                        points,
+                      ),
+                      child: CustomPaint(
+                        size: Size(constraints.maxWidth, constraints.maxHeight),
+                        painter: _ScoreTrendPainter(
+                          points: points,
+                          yMax: yMax,
+                          activeIndex: activeIndex,
+                          palette: palette,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
+              if (activePoint != null) ...<Widget>[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: palette.elevated,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: palette.borderSubtle),
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        activePoint.dateWib,
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        '${formatNumberValue(activePoint.totalScore)} pts',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12.5,
+                          color: palette.accent,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        '${formatDecimalId(activePoint.averagePerArrow)} / panah',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11.5,
+                          color: palette.textSecondary,
+                          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        '${activePoint.arrowCount} panah · ${formatNumberValue(activePoint.distanceM)} m',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11.5,
+                          color: palette.textSecondary,
+                          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -387,11 +386,13 @@ class _ScoreTrendPainter extends CustomPainter {
     required this.points,
     required this.yMax,
     required this.activeIndex,
+    required this.palette,
   });
 
   final List<TrendPoint> points;
   final double yMax;
   final int activeIndex;
+  final KemanPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -405,7 +406,7 @@ class _ScoreTrendPainter extends CustomPainter {
     final plotBottom = topPad + plotHeight;
 
     final gridPaint = Paint()
-      ..color = KemanColors.borderSubtle
+      ..color = palette.borderSubtle
       ..strokeWidth = 1.0;
 
     // Garis grid horizontal & label sumbu Y (0, 1/3, 2/3, yMax)
@@ -426,10 +427,10 @@ class _ScoreTrendPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: label,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'monospace',
             fontSize: 10.5,
-            color: KemanColors.textMuted,
+            color: palette.textMuted,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -465,15 +466,15 @@ class _ScoreTrendPainter extends CustomPainter {
         ..close();
 
       final areaPaint = Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[Color(0x38D4A259), Color(0x00D4A259)],
+          colors: <Color>[palette.chartGlowTop, palette.chartGlowBottom],
         ).createShader(Rect.fromLTWH(leftPad, topPad, plotWidth, plotHeight));
       canvas.drawPath(areaPath, areaPaint);
 
       final linePaint = Paint()
-        ..color = KemanColors.accent
+        ..color = palette.accent
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round
@@ -482,7 +483,7 @@ class _ScoreTrendPainter extends CustomPainter {
     } else {
       // Satu titik: gambar garis horizontal halus sebagai referensi skor
       final baselinePaint = Paint()
-        ..color = const Color(0x55D4A259)
+        ..color = palette.chartBaseline
         ..strokeWidth = 1.4;
       canvas.drawLine(
         Offset(leftPad, coords.first.dy),
@@ -495,7 +496,7 @@ class _ScoreTrendPainter extends CustomPainter {
     if (activeIndex >= 0 && activeIndex < coords.length) {
       final activePt = coords[activeIndex];
       final guidePaint = Paint()
-        ..color = const Color(0x40D4A259)
+        ..color = palette.chartGuide
         ..strokeWidth = 1.0;
       canvas.drawLine(
         Offset(activePt.dx, topPad),
@@ -513,24 +514,24 @@ class _ScoreTrendPainter extends CustomPainter {
         canvas.drawCircle(
           pt,
           8.5,
-          Paint()..color = const Color(0x30D4A259),
+          Paint()..color = palette.chartActiveHalo,
         );
-        canvas.drawCircle(pt, 4.8, Paint()..color = KemanColors.accent);
+        canvas.drawCircle(pt, 4.8, Paint()..color = palette.accent);
         canvas.drawCircle(
           pt,
           4.8,
           Paint()
-            ..color = KemanColors.textPrimary
+            ..color = palette.textPrimary
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.4,
         );
       } else {
-        canvas.drawCircle(pt, 4.0, Paint()..color = KemanColors.surface);
+        canvas.drawCircle(pt, 4.0, Paint()..color = palette.surface);
         canvas.drawCircle(
           pt,
           4.0,
           Paint()
-            ..color = KemanColors.accent
+            ..color = palette.accent
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.0,
         );
@@ -554,9 +555,7 @@ class _ScoreTrendPainter extends CustomPainter {
           style: TextStyle(
             fontFamily: 'monospace',
             fontSize: 10,
-            color: i == activeIndex
-                ? KemanColors.accentTextLight
-                : KemanColors.textMuted,
+            color: i == activeIndex ? palette.accentTextLight : palette.textMuted,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -571,6 +570,7 @@ class _ScoreTrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _ScoreTrendPainter oldDelegate) {
     return oldDelegate.points != points ||
         oldDelegate.yMax != yMax ||
-        oldDelegate.activeIndex != activeIndex;
+        oldDelegate.activeIndex != activeIndex ||
+        oldDelegate.palette != palette;
   }
 }

@@ -157,6 +157,7 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = KemanPalette.of(context);
     final len = widget.scores.length;
     final safeActive = len == 0 ? 0 : widget.activeIndex.clamp(0, len - 1);
     final filledCount = widget.scores.where((s) => s != null).length;
@@ -172,10 +173,10 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
           children: <Widget>[
             Text(
               'Skor Per Anak Panah (A1–A$len)',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
-                color: KemanColors.textSecondary,
+                color: palette.textSecondary,
               ),
             ),
             Row(
@@ -185,13 +186,13 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
                     color: filledCount == len && len > 0
-                        ? KemanColors.successBg
-                        : KemanColors.elevated,
+                        ? palette.successBg
+                        : palette.elevated,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: filledCount == len && len > 0
-                          ? const Color(0x6673A987)
-                          : KemanColors.borderSubtle,
+                          ? palette.successBorder
+                          : palette.borderSubtle,
                     ),
                   ),
                   child: Text(
@@ -200,8 +201,8 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                       fontFamily: 'monospace',
                       fontSize: 11,
                       color: filledCount == len && len > 0
-                          ? KemanColors.success
-                          : KemanColors.textSecondary,
+                          ? palette.success
+                          : palette.textSecondary,
                       fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
                     ),
                   ),
@@ -214,7 +215,7 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                       minimumSize: const Size(0, 28),
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: KemanColors.textMuted,
+                      foregroundColor: palette.textMuted,
                     ),
                     onPressed: widget.onClearAll,
                     child: const Text('Reset Skor', style: TextStyle(fontSize: 11.5)),
@@ -227,10 +228,10 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
         const SizedBox(height: 8),
         Text(
           'Ketuk cepat (target: A${safeActive + 1}):',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'monospace',
             fontSize: 11,
-            color: KemanColors.textMuted,
+            color: palette.textMuted,
           ),
         ),
         const SizedBox(height: 6),
@@ -247,10 +248,10 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                 constraints: const BoxConstraints(minWidth: 38, minHeight: 34),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
-                  color: isHigh ? KemanColors.accentSoft : KemanColors.elevated,
+                  color: isHigh ? palette.accentSoft : palette.elevated,
                   borderRadius: BorderRadius.circular(7),
                   border: Border.all(
-                    color: isHigh ? KemanColors.borderAccent : KemanColors.borderSubtle,
+                    color: isHigh ? palette.borderAccent : palette.borderSubtle,
                   ),
                 ),
                 child: Text(
@@ -260,9 +261,7 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                     fontFamily: 'monospace',
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: isHigh
-                        ? KemanColors.accentTextLight
-                        : KemanColors.textPrimary,
+                    color: isHigh ? palette.accentTextLight : palette.textPrimary,
                     fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
                   ),
                 ),
@@ -293,14 +292,14 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                   width: itemWidth,
                   height: 46,
                   decoration: BoxDecoration(
-                    color: KemanColors.input,
+                    color: palette.input,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: isActive
-                          ? KemanColors.accent
+                          ? palette.accent
                           : (hasValue
-                              ? KemanColors.borderStrong
-                              : KemanColors.borderSubtle),
+                              ? palette.borderStrong
+                              : palette.borderSubtle),
                       width: isActive ? 1.5 : 1.0,
                     ),
                   ),
@@ -314,9 +313,7 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                             fontFamily: 'monospace',
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: isActive
-                                ? KemanColors.accent
-                                : KemanColors.textMuted,
+                            color: isActive ? palette.accent : palette.textMuted,
                             fontFeatures: const <FontFeature>[
                               FontFeature.tabularFigures(),
                             ],
@@ -336,24 +333,24 @@ class _ArrowScoresInputState extends State<ArrowScoresInput> {
                           inputFormatters: const <TextInputFormatter>[
                             ArrowScoreInputFormatter(),
                           ],
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,
-                            color: KemanColors.textPrimary,
-                            fontFeatures: <FontFeature>[
+                            color: palette.textPrimary,
+                            fontFeatures: const <FontFeature>[
                               FontFeature.tabularFigures(),
                             ],
                           ),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             isDense: true,
                             filled: false,
                             hintText: '–',
-                            hintStyle: TextStyle(color: KemanColors.textMuted),
+                            hintStyle: TextStyle(color: palette.textMuted),
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
+                            contentPadding: const EdgeInsets.symmetric(
                               horizontal: 4,
                               vertical: 10,
                             ),

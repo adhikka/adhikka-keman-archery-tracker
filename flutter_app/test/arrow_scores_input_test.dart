@@ -151,8 +151,15 @@ void main() {
     expect(find.text('126'), findsOneWidget);
     expect(find.text('Rata-rata: 7,00 poin / panah'), findsOneWidget);
 
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Simpan Sesi'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Simpan Sesi'));
+    await tester.pumpAndSettle();
+
+    // Pindah ke tab Riwayat untuk memeriksa badge A1..An
+    await tester.tap(find.byKey(const Key('nav_bar_riwayat')));
     await tester.pumpAndSettle();
 
     // Di Riwayat Latihan, >12 panah default terlipat (+6 lainnya)

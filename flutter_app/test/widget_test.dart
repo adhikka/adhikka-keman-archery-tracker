@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tracker/main.dart';
 
 void main() {
-  testWidgets('Keman Tracker renders banner, defaults, live sanitization, and save flow', (
+  testWidgets('Galaxy S26+ mobile flow: M3 tabs, save with sanitization, Riwayat + Grafik, AI Insight, and Pengaturan & Data', (
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -18,11 +18,10 @@ void main() {
     await tester.pumpWidget(const KemanTrackerApp());
     await tester.pumpAndSettle();
 
+    // Mobile menggunakan NavigationBar (bukan NavigationRail)
+    expect(find.byKey(const Key('nav_bar')), findsOneWidget);
+    expect(find.byKey(const Key('nav_rail')), findsNothing);
     expect(find.text('Keman Tracker'), findsOneWidget);
-    expect(
-      find.text('Pastikan catatan log sudah disanitasi sebelum diekspor.'),
-      findsOneWidget,
-    );
     expect(find.text('laminated Turkish bow / Allawn Archery'), findsOneWidget);
     expect(find.text('thumb-draw'), findsOneWidget);
 
@@ -46,9 +45,16 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Terdeteksi 2 pola sensitif'), findsOneWidget);
 
-    // Simpan sesi dan pastikan nilai tersanitasi & badge A1:8 tampil
+    // Simpan sesi: tetap di Catat & tampilkan SnackBar aksi 'Lihat Riwayat'
     await tester.ensureVisible(find.text('Simpan Sesi'));
     await tester.tap(find.text('Simpan Sesi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lihat Riwayat'), findsOneWidget);
+    expect(find.text('Simpan Sesi'), findsOneWidget);
+    expect(find.text('Input Sesi Cepat'), findsNWidgets(2));
+
+    // Ketuk 'Lihat Riwayat' untuk pindah ke tab Riwayat
+    await tester.tap(find.text('Lihat Riwayat'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('[REDACTED_IP_PORT]'), findsOneWidget);
@@ -58,28 +64,56 @@ void main() {
     expect(find.text('A1:8'), findsOneWidget);
     expect(find.text('A6:8'), findsOneWidget);
 
-    // Pastikan Grafik Tren Latihan berada tepat di bawah Riwayat Latihan & di atas AI Insight (Aman)
+    // Grafik Tren Latihan berada tepat di bawah Riwayat Latihan pada mobile
     final historyY = tester.getTopLeft(find.text('Riwayat Latihan')).dy;
     final trendY = tester.getTopLeft(find.text('Grafik Tren Latihan')).dy;
-    final aiY = tester.getTopLeft(find.text('AI Insight (Aman)')).dy;
     expect(trendY, greaterThan(historyY));
-    expect(aiY, greaterThan(trendY));
     expect(find.text('48 pts'), findsWidgets);
 
-    // Pastikan tombol Batal AI tidak muncul saat idle
+    // Pindah ke tab AI Insight: banner wajib tampil & tombol Batal tersembunyi saat idle
+    await tester.tap(find.byKey(const Key('nav_bar_aiInsight')));
+    await tester.pumpAndSettle();
+    expect(find.text('AI Insight (Aman)'), findsOneWidget);
+    expect(
+      find.text('Pastikan catatan log sudah disanitasi sebelum diekspor.'),
+      findsOneWidget,
+    );
     expect(find.text('Batal'), findsNothing);
+    expect(find.text('URL Backend AI belum diatur'), findsOneWidget);
+
+    // Ketuk 'Atur URL' membuka halaman Pengaturan & Data
+    await tester.tap(find.byKey(const Key('ai_configure_url_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pengaturan & Data'), findsOneWidget);
+    expect(
+      find.text('Pastikan catatan log sudah disanitasi sebelum diekspor.'),
+      findsOneWidget,
+    );
+
+    // Simpan URL backend
+    final urlField = find.byKey(const Key('settings_backend_url_input'));
+    await tester.enterText(urlField, 'https://api.contoh-panahan.id');
+    await tester.tap(find.byKey(const Key('settings_save_url_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('URL Backend AI berhasil disimpan.'), findsOneWidget);
 
     // Buka dialog konfirmasi Reset Harian
-    await tester.ensureVisible(find.text('Reset Harian'));
-    await tester.tap(find.text('Reset Harian'));
+    final resetBtn = find.byKey(const Key('settings_reset_daily_btn'));
+    await tester.ensureVisible(resetBtn);
+    await tester.tap(resetBtn);
     await tester.pumpAndSettle();
     expect(find.text('Konfirmasi Reset Harian'), findsOneWidget);
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
     expect(find.text('Konfirmasi Reset Harian'), findsNothing);
+
+    // Kembali ke tab AI Insight dan pastikan host URL tampil
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('api.contoh-panahan.id'), findsOneWidget);
   });
 
-  testWidgets('DeX wide layout places Grafik Tren Latihan below Riwayat Latihan without overflow', (
+  testWidgets('Samsung DeX wide layout uses NavigationRail and places Grafik beside Riwayat without overflow', (
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -93,10 +127,30 @@ void main() {
     await tester.pumpWidget(const KemanTrackerApp());
     await tester.pumpAndSettle();
 
-    final historyY = tester.getTopLeft(find.text('Riwayat Latihan')).dy;
-    final trendY = tester.getTopLeft(find.text('Grafik Tren Latihan')).dy;
-    final aiY = tester.getTopLeft(find.text('AI Insight (Aman)')).dy;
-    expect(trendY, greaterThan(historyY));
-    expect(aiY, greaterThan(trendY));
+    expect(find.byKey(const Key('nav_rail')), findsOneWidget);
+    expect(find.byKey(const Key('nav_bar')), findsNothing);
+    expect(find.text('Sesi Terbaru Hari Ini'), findsOneWidget);
+
+    // Pindah ke tab Riwayat melalui NavigationRail
+    final railRiwayat = find.descendant(
+      of: find.byKey(const Key('nav_rail')),
+      matching: find.text('Riwayat'),
+    );
+    await tester.tap(railRiwayat);
+    await tester.pumpAndSettle();
+
+    final historyTopLeft = tester.getTopLeft(find.text('Riwayat Latihan'));
+    final trendTopLeft = tester.getTopLeft(find.text('Grafik Tren Latihan'));
+    expect(trendTopLeft.dx, greaterThan(historyTopLeft.dx));
+
+    // Pindah ke tab AI Insight melalui NavigationRail
+    final railAi = find.descendant(
+      of: find.byKey(const Key('nav_rail')),
+      matching: find.text('AI Insight'),
+    );
+    await tester.tap(railAi);
+    await tester.pumpAndSettle();
+    expect(find.text('AI Insight (Aman)'), findsOneWidget);
+    expect(find.text('Siap Menganalisis Sesi Tersanitasi'), findsOneWidget);
   });
 }

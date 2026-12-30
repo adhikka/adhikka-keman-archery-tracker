@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/keman_theme.dart';
+
 /// Emblem geometris busur tradisional Turkish untuk header aplikasi.
 class KemanBowMark extends StatelessWidget {
   const KemanBowMark({super.key, this.size = 40});
@@ -8,24 +10,47 @@ class KemanBowMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = KemanPalette.of(context);
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _BowMarkPainter()),
+      child: CustomPaint(
+        painter: _BowMarkPainter(
+          bgColor: palette.bowMarkBg,
+          borderColor: palette.bowMarkBorder,
+          stringColor: palette.bowMarkString,
+          bowColor: palette.accent,
+          arrowColor: palette.textPrimary,
+        ),
+      ),
     );
   }
 }
 
 class _BowMarkPainter extends CustomPainter {
+  const _BowMarkPainter({
+    required this.bgColor,
+    required this.borderColor,
+    required this.stringColor,
+    required this.bowColor,
+    required this.arrowColor,
+  });
+
+  final Color bgColor;
+  final Color borderColor;
+  final Color stringColor;
+  final Color bowColor;
+  final Color arrowColor;
+
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width / 36.0;
     final rect = Rect.fromLTWH(1 * s, 1 * s, 34 * s, 34 * s);
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(9 * s));
 
-    final bgPaint = Paint()..color = const Color(0xFF1D1B17);
+    final bgPaint = Paint()..color = bgColor;
     final borderPaint = Paint()
-      ..color = const Color(0x73D4A259)
+      ..color = borderColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2 * s;
     canvas.drawRRect(rrect, bgPaint);
@@ -33,7 +58,7 @@ class _BowMarkPainter extends CustomPainter {
 
     // String
     final stringPaint = Paint()
-      ..color = const Color(0x8CECE8DF)
+      ..color = stringColor
       ..strokeWidth = 1.2 * s;
     canvas.drawLine(Offset(12.5 * s, 8.5 * s), Offset(12.5 * s, 27.5 * s), stringPaint);
 
@@ -42,7 +67,7 @@ class _BowMarkPainter extends CustomPainter {
       ..moveTo(12.5 * s, 8.5 * s)
       ..cubicTo(20.5 * s, 11.5 * s, 20.5 * s, 24.5 * s, 12.5 * s, 27.5 * s);
     final bowPaint = Paint()
-      ..color = const Color(0xFFD4A259)
+      ..color = bowColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2 * s
       ..strokeCap = StrokeCap.round;
@@ -50,7 +75,7 @@ class _BowMarkPainter extends CustomPainter {
 
     // Arrow shaft & tip
     final arrowPaint = Paint()
-      ..color = const Color(0xFFECE8DF)
+      ..color = arrowColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.7 * s
       ..strokeCap = StrokeCap.round
@@ -65,5 +90,11 @@ class _BowMarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BowMarkPainter oldDelegate) {
+    return oldDelegate.bgColor != bgColor ||
+        oldDelegate.borderColor != borderColor ||
+        oldDelegate.stringColor != stringColor ||
+        oldDelegate.bowColor != bowColor ||
+        oldDelegate.arrowColor != arrowColor;
+  }
 }
