@@ -13,11 +13,12 @@ Repositori ini dipisahkan menjadi **tiga branch** agar dokumentasi, platform Web
 ## Rilis APK Android (Samsung Galaxy S26+)
 
 Unduh APK hasil build otomatis GitHub Actions di halaman Releases:
-- https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.0.1-apk
+- https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.1.0-apk
 
 ## Dokumen Utama di `main`
 
 - [`AGENTS.md`](AGENTS.md) — kontrak spesifikasi, skema CSV 10 kolom, aturan keamanan & sanitasi, serta alur kerja agen.
+- [`docs/plans/m3_hybrid_navigation_plan.md`](docs/plans/m3_hybrid_navigation_plan.md) — rencana adaptasi Material Design 3, navigasi hibrida Opsi C (`NavigationBar`/`NavigationRail` + `NavigationDrawer`), `Pengaturan & Data`, tema 3-arah, & rilis `v1.1.0`.
 - [`docs/plans/per_arrow_scoring_plan.md`](docs/plans/per_arrow_scoring_plan.md) — rencana implementasi skor per anak panah `A1..An` & rilis `v1.0.1`.
 - [`docs/plans/score_trend_plan.md`](docs/plans/score_trend_plan.md) — rencana implementasi `Grafik Tren Latihan` (line chart Flutter).
 - [`docs/plans/branch_separation_plan.md`](docs/plans/branch_separation_plan.md) — rencana pemisahan 3 branch repositori.
