@@ -1,0 +1,245 @@
+# Use Case Diagrams & Use Case Stories — Keman Tracker
+
+Dokumen ini memetakan **aktor**, **diagram alur utama (Mermaid)**, dan **cerita use case (`UC-01`–`UC-09`)** untuk **Keman Tracker** pada baseline:
+- **Flutter Native Android (`feat/flutter-archery-tracker`):** `v1.1.0+3` (`id.adhikka.keman.tracker`, Samsung Galaxy S26+ & Samsung DeX)
+- **Web MVP + Node.js/Docker AI Proxy (`feat/archery-tracker-mvp`):** Frontend ES Module + `POST /api/tracker-insight` (`API_ONLY=true` di container)
+
+> Dokumen ini dipelihara bersama `AGENTS.md` dan `README.md` melalui skill **`/main-docs-sync`** setiap kali fitur, alur navigasi, kontrak data, atau batas keamanan berubah.
+
+---
+
+## 1. Daftar Aktor
+
+| Aktor | Peran |
+| :--- | :--- |
+| **Pemanah (Galaxy S26+ / DeX / Web)** | Pengguna utama yang mencatat sesi latihan panahan tradisional, memantau riwayat/grafik, mengatur tema/data, dan opsional meminta analisis AI. |
+| **Penyimpanan Lokal** | `SharedPreferences` (Flutter: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, `keman_theme_mode_v1`) dan `localStorage` (Web). |
+| **Backend Proxy (`/api/tracker-insight`)** | Server Node.js yang memvalidasi rate limit, `Content-Type`, ukuran `≤ 256 KB`, melakukan sanitasi ulang, dan menyimpan `GEMINI_API_KEY` di environment server. |
+| **Gemini API** | Layanan AI eksternal yang hanya dipanggil oleh Backend Proxy menggunakan header `x-goog-api-key`. |
+| **Maintainer / Antigravity Agent** | Mengelola rilis APK, menjaga isolasi 3 branch, memperbarui aturan/skill agen, dan menyinkronkan dokumentasi ke `main` via Pull Request. |
+| **GitHub Actions CI & Releases** | Menjalankan `flutter analyze`, `flutter test`, build APK (`arm64-v8a` release & universal debug), dan publikasi tag `v<versi>-apk`. |
+
+---
+
+## 2. System Use Case Diagram
+
+```mermaid
+flowchart LR
+    Archer(["Pemanah (Galaxy S26+ / DeX / Web)"])
+    Maintainer(["Maintainer / Antigravity Agent"])
+    LocalStore[("Penyimpanan Lokal (SharedPreferences / LocalStorage)")]
+    BackendProxy(["Backend Proxy (/api/tracker-insight)"])
+    GeminiAPI(["Gemini API"])
+    GitHubCI(["GitHub Actions CI & Releases"])
+
+    subgraph System["Keman Tracker (v1.1.0)"]
+        subgraph Logging["Pencatatan Latihan"]
+            UC01(["UC-01: Catat Sesi & Skor A1..An"])
+        end
+        subgraph Review["Riwayat & Analisis Tren"]
+            UC02(["UC-02: Filter & Tinjau Riwayat"])
+            UC03(["UC-03: Lihat Grafik Tren 7 Hari"])
+        end
+        subgraph AI["AI Insight (Aman)"]
+            UC04(["UC-04: Minta AI Insight Tersanitasi"])
+        end
+        subgraph Data["Pengaturan & Manajemen Data"]
+            UC05(["UC-05: Backup JSON & Export CSV"])
+            UC06(["UC-06: Import & Muat Contoh CSV"])
+            UC07(["UC-07: Reset Harian Berkonfirmasi"])
+            UC08(["UC-08: Navigasi M3 & Tema 3-Arah"])
+        end
+        subgraph Release["Rilis & Dokumentasi"]
+            UC09(["UC-09: Rilis APK & Sync Docs main"])
+        end
+    end
+
+    Archer --> UC01
+    Archer --> UC02
+    Archer --> UC03
+    Archer --> UC04
+    Archer --> UC05
+    Archer --> UC06
+    Archer --> UC07
+    Archer --> UC08
+
+    UC01 --> LocalStore
+    UC02 --> LocalStore
+    UC03 --> LocalStore
+    UC05 --> LocalStore
+    UC06 --> LocalStore
+    UC07 --> LocalStore
+    UC08 --> LocalStore
+
+    UC04 -->|"HTTPS CSV tersanitasi <= 256 KB"| BackendProxy
+    BackendProxy -->|"Header x-goog-api-key"| GeminiAPI
+
+    Maintainer --> UC09
+    UC09 --> GitHubCI
+```
+
+---
+
+## 3. AI Insight Zero-Secrets Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    actor Archer as Pemanah (S26+ / DeX / Web)
+    participant App as Keman Tracker Client
+    participant Proxy as Node.js Proxy (/api/tracker-insight)
+    participant Gemini as Gemini API
+
+    Archer->>App: Pilih rentang tanggal & ketuk "Analisis dengan AI"
+    App->>App: Cegah double-submit, jalankan sanitizeTrackerCsv(), cek <= 256 KB
+    App->>Proxy: POST /api/tracker-insight (HTTPS, JSON { csv, focus, dateFilter })
+    Proxy->>Proxy: Cek rate limit per IP, Content-Type, <= 256 KB, sanitasi ulang
+    alt AI_INSIGHT_MOCK=true
+        Proxy-->>App: 200 OK { insight: "[MODE MOCK...]", model: "mock-local-v1" }
+    else GEMINI_API_KEY tersedia di env server
+        Proxy->>Gemini: Request dengan header x-goog-api-key (tanpa key di klien)
+        Gemini-->>Proxy: Ringkasan evaluasi latihan
+        Proxy-->>App: 200 OK { insight, model, redactedCount, generatedAt }
+    else Rate limit / Upstream error / Timeout
+        Proxy-->>App: 429 / 502 / 503 / 504 { error }
+    end
+    App-->>Archer: Tampilkan hasil AI Insight atau pesan error terstruktur
+```
+
+---
+
+## 4. Use Case Stories (`UC-01`–`UC-09`)
+
+### `UC-01` — Catat Sesi Panahan & Skor Per Anak Panah (`A1..An`)
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Aplikasi terbuka pada tab **Catat** (`Input Sesi Cepat`), tanpa kewajiban login backend.
+- **Alur Utama:**
+  1. Form memuat nilai default (`laminated Turkish bow / Allawn Archery`, `28"`, `thumb-draw`, `18 m`, `6` panah, tanggal hari ini WIB).
+  2. Pemanah menyesuaikan parameter atau memilih preset (`DL`, `jarak`, `jumlah anak panah` `1..36`).
+  3. Pemanah mengisi setiap slot **`A1..An`** (`0–10` bulat) melalui grid numerik atau bar ketuk cepat (`10..0`).
+  4. **Ketuk cepat** langsung memajukan fokus ke panah berikutnya; **keyboard** memajukan fokus pada `0`, `2–9`, `10`, dan menahan fokus pada `1` agar input `10` mulus.
+  5. **`Total Skor`** dihitung otomatis (*read-only*, jumlah `A1..An`) dan **`Rata-rata`** ditampilkan dalam format `X,XX poin / panah`.
+  6. Pemanah menambahkan `Catatan Rilis` (opsional); jika terdeteksi pola sensitif (IP/port, token, password, secret, `api_key`), aplikasi menampilkan peringatan dini sebelum disimpan.
+  7. Pemanah mengetuk **`Simpan Sesi`** (atau `Ctrl+Enter` / `Cmd+Enter`). Aplikasi menyamarkan pola sensitif, menyimpan ke penyimpanan lokal, mengosongkan `A1..An` & catatan, tetap berada di tab **Catat**, dan menampilkan `SnackBar` dengan aksi **`Lihat Riwayat`**.
+- **Alternatif / Penanganan Error:**
+  - Bila ada `A1..An` yang masih kosong, penyimpanan diblokir dan fokus diarahkan ke slot kosong pertama (`belum diisi: A<k>`).
+  - Mengubah jumlah panah `n` mempertahankan skor awalan yang sudah diisi (*prefix preserved*).
+  - Nilai `> 10`, negatif, atau nol di depan (`00`, `05`) ditolak oleh `ArrowScoreInputFormatter`.
+- **Kriteria Penerimaan:** Data tersimpan lintas restart perangkat, teks sensitif sudah tersamarkan, dan `SnackBar` `"Lihat Riwayat"` langsung membuka tab **Riwayat**.
+
+---
+
+### `UC-02` — Filter & Tinjau Riwayat Latihan
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Pemanah membuka tab **Riwayat** (melalui `NavigationBar`, `NavigationRail`, Drawer, atau `SnackBar` `"Lihat Riwayat"`).
+- **Alur Utama:**
+  1. Strip ringkasan KPI menampilkan `SESI`, `TOTAL PANAH`, `TOTAL SKOR`, dan `RATA-RATA / PANAH` sesuai filter aktif.
+  2. Pemanah menyaring sesi menggunakan `FilterChip` (`Hari Ini`, `7 Hari`, `Semua`, atau `Pilih Tanggal`).
+  3. Setiap kartu sesi menampilkan busur, tanggal WIB, teknik, `DL`, jarak, jumlah panah, total skor (`pts`), rata-rata/panah, badge skor **`A1:x`**, catatan rilis tersanitasi, `entry_id`, dan tombol **`Hapus`**.
+  4. Untuk sesi `> 12` anak panah, badge otomatis terlipat dengan tombol **`+N lainnya`** / **`Ringkas`**.
+- **Alternatif / Penanganan Error:**
+  - Bila filter tidak memiliki sesi, tampil empty state; jika total data kosong, tersedia pintasan **`Muat Contoh CSV`**.
+  - Di **Samsung DeX** (`≥ 900dp`), `Riwayat Latihan` tampil berdampingan dengan `Grafik Tren Latihan`.
+- **Kriteria Penerimaan:** Urutan sesi selalu terbaru lebih dulu (`dateWib`, lalu `createdAt`), penghapusan langsung memperbarui KPI, grafik, dan penyimpanan lokal.
+
+---
+
+### `UC-03` — Analisis Grafik Tren Latihan (7 Hari)
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Pengguna berada pada tab **Riwayat**.
+- **Alur Utama:**
+  1. Kartu **`Grafik Tren Latihan`** tampil tepat di bawah **`Riwayat Latihan`** (mobile) atau di samping kanan (DeX).
+  2. Grafik garis `CustomPainter` memplot `Total Skor (pts)` dalam jendela 7 hari UTC-safe yang berakhir pada tanggal **`Pilih Tanggal`** (default hari ini WIB).
+  3. Pemanah mengetuk **`Pilih Tanggal`** untuk mengganti tanggal akhir rentang 7 hari.
+  4. Pemanah mengetuk titik pada garis grafik untuk membaca detail (`dateWib`, `pts`, `avg/panah`, jumlah panah, jarak).
+- **Alternatif / Penanganan Error:**
+  - Rentang tanpa sesi menampilkan empty state yang jelas.
+  - Sesi tunggal menampilkan garis referensi horizontal agar skala tetap terbaca.
+- **Kriteria Penerimaan:** Hanya ada satu parameter kontrol (**`Pilih Tanggal`**), kontras garis dan area fill terbaca tajam pada mode **Gelap** maupun **Terang**.
+
+---
+
+### `UC-04` — Minta AI Insight Secara Aman (`POST /api/tracker-insight`)
+- **Aktor:** Pemanah, Backend Proxy, Gemini API.
+- **Prasyarat:** Ada minimal 1 sesi pada filter tanggal tab **AI Insight** dan URL backend **HTTPS** telah dikonfigurasi di **`Pengaturan & Data`** (atau `http://localhost` / `10.0.2.2` untuk uji lokal).
+- **Alur Utama:**
+  1. Tab **AI Insight** menampilkan banner wajib `"Pastikan catatan log sudah disanitasi sebelum diekspor."`, `FilterChip` rentang data independen, indikator ukuran payload (`... / 256 KB`), dan status host backend.
+  2. Pemanah opsional mengetuk **`Atur URL`** untuk membuka **`Pengaturan & Data`**, mengisi **`Fokus Evaluasi`** (maks. 200 karakter), atau membuka **`Pratinjau CSV Tersanitasi`**.
+  3. Pemanah mengetuk **`Analisis dengan AI`**. Klien mengunci tombol (anti *double-submit*), menjalankan `sanitizeTrackerCsv()` idempoten, memvalidasi batas `256 KB`, dan mengirim `POST /api/tracker-insight` (timeout `15s`).
+  4. Backend Proxy memvalidasi rate limit, `Content-Type`, ukuran `≤ 256 KB`, menyamarkan ulang CSV (*zero-trust*), lalu meneruskan ke Gemini API (atau `mock-local-v1` bila `AI_INSIGHT_MOCK=true`).
+  5. Klien menampilkan ringkasan insight beserta nama model, jumlah pola yang disamarkan, dan ukuran payload.
+- **Alternatif / Penanganan Error:**
+  - Selama request berjalan, tombol **`Batal`** muncul untuk membatalkan request; saat idle tombol tersembunyi.
+  - Error `400`/`413`/`429` (`Retry-After`)/`502`/`503`/`504`, timeout, atau network error ditampilkan dalam kartu error terstruktur tanpa membocorkan kredensial.
+  - URL non-HTTPS ke host publik ditolak di sisi klien.
+- **Kriteria Penerimaan:** Tidak ada `GEMINI_API_KEY` di APK maupun kode frontend, dan semua payload wajib ber-`sanitized_flag=true`.
+
+---
+
+### `UC-05` — Backup JSON & Export CSV Tersanitasi
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Pemanah membuka **`Pengaturan & Data`** (melalui Drawer, footer `NavigationRail`, atau CTA `"Atur URL"`).
+- **Alur Utama:**
+  1. Banner sanitasi wajib tampil di bagian atas kartu **Data & Sanitasi**.
+  2. Pemanah memilih **Cakupan Export CSV** independen (`Hari Ini`, `7 Hari`, `Semua` default, atau `Pilih Tanggal`) dan memeriksa jumlah sesi siap ekspor.
+  3. **`Backup JSON`** mengekspor seluruh sesi tersanitasi (termasuk `arrowScores`) untuk cadangan penuh.
+  4. **`Export CSV`** mengekspor sesi sesuai cakupan aktif ke skema 10 kolom RFC 4180 (`entry_id,date_wib,module,title,metric_name,metric_value,unit,status,sanitized_flag,notes`), memuat 4 baris ringkasan wajib ditambah `arrow_1..arrow_n` bila tersedia, serta dinetralkan dari *CSV formula injection*.
+- **Alternatif / Penanganan Error:**
+  - Bila tidak ada data pada cakupan ekspor, aplikasi menampilkan `SnackBar` peringatan dan tidak membuat file kosong.
+- **Kriteria Penerimaan:** `sanitizeTrackerCsv()` idempoten (pemrosesan ulang menghasilkan `0` redaksi tambahan) dan membuka lembar *share/save* perangkat dengan lancar.
+
+---
+
+### `UC-06` — Import CSV & Muat Contoh CSV
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Pemanah memiliki file `.csv` 10 kolom (atau ingin mencoba data dummy aman bawaan aplikasi).
+- **Alur Utama:**
+  1. Di **`Pengaturan & Data`**, pemanah mengetuk **`Import CSV`** lalu memilih file, atau mengetuk **`Muat Contoh CSV`** (`assets/sample-archery-log.csv` — 3 sesi dummy aman).
+  2. Parser membaca baris CSV, menyamarkan ulang pola sensitif, merekonstruksi `arrow_1..arrow_n` (pola `^(?:arrow_|a)(\d+)$`), dan melakukan *merge* berbasis `entry_id` (mencegah duplikasi).
+  3. Ringkasan jumlah `+X baru, Y diperbarui` ditampilkan melalui `SnackBar` dan langsung tersimpan ke penyimpanan lokal.
+- **Alternatif / Penanganan Error:**
+  - Format CSV rusak atau header tidak sesuai memunculkan pesan `FormatException` tanpa menimpa data yang sudah ada.
+  - CSV lama 4 baris tanpa `arrow_*` tetap diimpor mulus dengan `arrowScores: []`.
+- **Kriteria Penerimaan:** Import berulang atas file yang sama tidak menggandakan sesi.
+
+---
+
+### `UC-07` — Reset Harian dengan Konfirmasi
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Pemanah berada di kartu **Data & Sanitasi** pada **`Pengaturan & Data`**.
+- **Alur Utama:**
+  1. Pemanah memeriksa atau mengganti tanggal target **Reset Harian** (default hari ini WIB, menampilkan jumlah sesi pada tanggal tersebut).
+  2. Pemanah mengetuk **`Reset Harian`**.
+  3. Aplikasi menampilkan dialog konfirmasi wajib **`Konfirmasi Reset Harian`** dengan jumlah catatan, tanggal target, dan pengingat backup.
+  4. Pemanah memilih **`Ya, Hapus Log`** untuk menghapus sesi pada tanggal tersebut (atau **`Batal`** untuk membatalkan).
+- **Alternatif / Penanganan Error:**
+  - Jika jumlah catatan pada tanggal target `0`, dialog tidak dibuka dan aplikasi memberi tahu tidak ada catatan pada tanggal tersebut.
+- **Kriteria Penerimaan:** Sesi pada tanggal lain tidak ikut terhapus dan perubahan tersimpan permanen.
+
+---
+
+### `UC-08` — Navigasi Hibrida Material Design 3 & Pengaturan Tema 3-Arah
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Aplikasi berjalan pada Galaxy S26+ (`< 900dp`) atau Samsung DeX (`≥ 900dp`).
+- **Alur Utama:**
+  1. Pada mobile, **`NavigationBar`** bawah menampung 3 tab utama (**`Catat`**, **`Riwayat`**, **`AI Insight`**) dan tombol menu `AppBar` membuka **`NavigationDrawer`** (modul aktif **`Panahan`**, pintasan tab, **`Pengaturan & Data`**, versi `v1.1.0`, dan pemilih tema).
+  2. Pada Samsung DeX (`≥ 900dp`), navigasi otomatis beralih ke **`NavigationRail`** kiri dengan tata letak 2 kolom cerdas serta pintasan `Ctrl+1/2/3`, `Ctrl+,`, dan `Ctrl+Enter`.
+  3. Perpindahan tab menggunakan **`IndexedStack`** sehingga isian `A1..An` setengah jalan maupun request AI aktif tetap utuh.
+  4. Pemanah memilih tema **`Gelap`** (Obsidian & Brass), **`Terang`** (Parchment & Deep Bronze), atau **`Sistem`** dari Drawer atau **`Pengaturan & Data`**; pilihan tersimpan pada kunci `keman_theme_mode_v1`.
+- **Alternatif / Penanganan Error:**
+  - Bila nilai tema di penyimpanan lokal hilang atau tidak valid, aplikasi otomatis kembali ke default **`Gelap`**.
+- **Kriteria Penerimaan:** Tidak ada *overflow* pada viewport `412×915` maupun `1280×800` di mode **Gelap** dan **Terang**, dan warna status bar/navigation bar Android selalu kontras.
+
+---
+
+### `UC-09` — Rilis APK Otomatis & Sinkronisasi Dokumentasi `main`
+- **Aktor:** Maintainer / Antigravity Agent, GitHub Actions CI & Releases.
+- **Prasyarat:** Fitur/perbaikan telah lulus uji lokal pada `feat/flutter-archery-tracker` tanpa mencampur kode Web.
+- **Alur Utama:**
+  1. Menjalankan runbook **`/flutter-apk-release`**: menyinkronkan versi di `pubspec.yaml`, `app_navigation.dart`, dan `README.md`; menjalankan `/opt/flutter/bin/flutter analyze --no-pub` dan `flutter test --no-pub`; memverifikasi `git ls-tree --name-only HEAD`; lalu push ke `feat/flutter-archery-tracker`.
+  2. GitHub Actions (`build-apk.yml`) menguji, membangun, dan mempublikasikan `keman-tracker-v<X.Y.Z>-arm64-release.apk` dan `keman-tracker-v<X.Y.Z>-debug.apk` ke tag **`v<X.Y.Z>-apk`**.
+  3. Agen memverifikasi aset via `gh release view` dan memperbarui bookmark rilis serta `walkthrough.md`.
+  4. Menjalankan runbook **`/main-docs-sync`**: membuat/memperbarui branch `docs/sync-main-*`, menyinkronkan `AGENTS.md`, `README.md`, `docs/use-cases.md`, dan arsip `docs/plans/*.md` (tanpa path lokal VM), memverifikasi `main` bebas source code, lalu membuka PR ke `main` untuk ditinjau/di-merge.
+- **Alternatif / Penanganan Error:**
+  - Push langsung ke `main` (`HTTP 403`) dan upload APK langsung ke `uploads.github.com` (`HTTP 401`) dihindari; gunakan PR dan GitHub Actions CI.
+  - Perubahan hanya pada `.agents/` tidak memicu build APK ulang.
+- **Kriteria Penerimaan:** Ketiga branch tetap bersih sesuai kontrak pemisahan, kedua APK terverifikasi di GitHub Releases, dan dokumentasi `main` selalu selaras.

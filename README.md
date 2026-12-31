@@ -6,9 +6,9 @@ Repositori ini dipisahkan menjadi **tiga branch** agar dokumentasi, platform Web
 
 | Branch | Tanggung Jawab | Isi Utama |
 | :--- | :--- | :--- |
-| **[`main`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/main)** | Kontrak agen, dokumentasi, arsip rencana, dan konfigurasi bersama | `AGENTS.md`, `README.md`, `docs/plans/*.md`, `.env.example`, `.gitignore` |
+| **[`main`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/main)** | Kontrak agen, dokumentasi, arsip rencana, dan konfigurasi bersama | `AGENTS.md`, `README.md`, `docs/use-cases.md`, `docs/plans/*.md`, `.agents/`, `.env.example`, `.gitignore` |
 | **[`feat/archery-tracker-mvp`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/feat/archery-tracker-mvp)** | Platform **Web** (Frontend + Backend Node.js) | `public/`, `server/`, `data/`, `test/`, `package.json` |
-| **[`feat/flutter-archery-tracker`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/feat/flutter-archery-tracker)** | Aplikasi **Flutter native Android** (`id.adhikka.keman.tracker`) | `flutter_app/`, `.github/workflows/build-apk.yml` |
+| **[`feat/flutter-archery-tracker`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/feat/flutter-archery-tracker)** | Aplikasi **Flutter native Android** (`id.adhikka.keman.tracker`) | `flutter_app/`, `.github/workflows/build-apk.yml`, `.agents/` |
 
 ## Rilis APK Android (Samsung Galaxy S26+)
 
@@ -18,6 +18,7 @@ Unduh APK hasil build otomatis GitHub Actions di halaman Releases:
 ## Dokumen Utama di `main`
 
 - [`AGENTS.md`](AGENTS.md) — kontrak spesifikasi, skema CSV 10 kolom, aturan keamanan & sanitasi, serta alur kerja agen.
+- [`docs/use-cases.md`](docs/use-cases.md) — diagram use case sistem, diagram sekuens AI Insight (*zero-secrets*), dan cerita use case (`UC-01`–`UC-09`).
 - [`docs/plans/m3_hybrid_navigation_plan.md`](docs/plans/m3_hybrid_navigation_plan.md) — rencana adaptasi Material Design 3, navigasi hibrida Opsi C (`NavigationBar`/`NavigationRail` + `NavigationDrawer`), `Pengaturan & Data`, tema 3-arah, & rilis `v1.1.0`.
 - [`docs/plans/per_arrow_scoring_plan.md`](docs/plans/per_arrow_scoring_plan.md) — rencana implementasi skor per anak panah `A1..An` & rilis `v1.0.1`.
 - [`docs/plans/score_trend_plan.md`](docs/plans/score_trend_plan.md) — rencana implementasi `Grafik Tren Latihan` (line chart Flutter).

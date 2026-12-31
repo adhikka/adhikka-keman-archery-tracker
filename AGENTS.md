@@ -6,7 +6,7 @@ Dokumen ini adalah kontrak spesifikasi utama (*single source of truth*) untuk se
 
 | Branch | Tanggung Jawab | Isi Utama |
 | :--- | :--- | :--- |
-| **`main`** | Dokumentasi, kontrak agen, arsip rencana, dan konfigurasi bersama | `AGENTS.md`, `README.md`, `docs/plans/*.md`, `.agents/`, `.env.example`, `.gitignore` |
+| **`main`** | Dokumentasi, kontrak agen, arsip rencana, dan konfigurasi bersama | `AGENTS.md`, `README.md`, `docs/use-cases.md`, `docs/plans/*.md`, `.agents/`, `.env.example`, `.gitignore` |
 | **`feat/archery-tracker-mvp`** | Platform **Web** (frontend + backend Node.js + Docker) saja | `public/`, `server/`, `data/`, `test/`, `Dockerfile`, `.dockerignore`, `package.json`, `.agents/`, `.env.example`, `.gitignore`, `README.md` |
 | **`feat/flutter-archery-tracker`** | Platform **Flutter native Android** saja | `flutter_app/`, `.github/workflows/build-apk.yml`, `.agents/`, `.gitignore`, `README.md` |
 
@@ -35,6 +35,7 @@ Struktur kode per branch:
     - `lib/widgets/bow_mark.dart`, `lib/widgets/arrow_scores_input.dart` (input skor per anak panah `A1..An`, `0–10`, ketuk cepat + auto-advance cerdas), `lib/widgets/score_trend_card.dart` (line chart `"Grafik Tren Latihan"` 7 hari dengan kontrol tunggal `"Pilih Tanggal"`, di bawah `"Riwayat Latihan"` di mobile & berdampingan di DeX), `lib/widgets/keman_common_widgets.dart`, `lib/widgets/keman_navigation_drawer.dart`
   - Asset data contoh: `flutter_app/assets/sample-archery-log.csv`
   - **Aturan agen terlingkup (`.agents/rules/`):** `flutter-conventions.md` (`glob`: `flutter_app/**/*.dart, flutter_app/pubspec.yaml`), `flutter-ui-design-workflow.md` (`model_decision`), `repo-branch-and-security.md` (`model_decision`)
+  - **Skill agen (`.agents/skills/`):** `flutter-apk-release` (`/flutter-apk-release`), `main-docs-sync` (`/main-docs-sync`)
 - **Data Contoh & CI:**
   - `data/sample-archery-log.csv` (`feat/archery-tracker-mvp`) & `flutter_app/assets/sample-archery-log.csv` (`feat/flutter-archery-tracker`) — 3 sesi dummy aman tanpa host, IP, kredensial, atau log internal
   - `.github/workflows/build-apk.yml` (`feat/flutter-archery-tracker`) — CI GitHub Actions untuk `flutter analyze`, `flutter test`, build `arm64-v8a` release APK & universal debug APK, serta publikasi dinamis berdasarkan `pubspec.yaml` ke GitHub Releases (`v1.1.0-apk`)
