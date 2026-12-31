@@ -1,7 +1,7 @@
 # Use Case Diagrams & Use Case Stories — Keman Tracker
 
 Dokumen ini memetakan **aktor**, **diagram alur utama (Mermaid)**, dan **cerita use case (`UC-01`–`UC-09`)** untuk **Keman Tracker** pada baseline:
-- **Flutter Native Android (`feat/flutter-archery-tracker`):** `v1.1.0+3` (`id.adhikka.keman.tracker`, Samsung Galaxy S26+ & Samsung DeX)
+- **Flutter Native Android (`feat/flutter-archery-tracker`):** `v1.1.1+4` (`id.adhikka.keman.tracker`, Samsung Galaxy S26+ & Samsung DeX)
 - **Web MVP + Node.js/Docker AI Proxy (`feat/archery-tracker-mvp`):** Frontend ES Module + `POST /api/tracker-insight` (`API_ONLY=true` di container)
 
 > Dokumen ini dipelihara bersama `AGENTS.md` dan `README.md` melalui skill **`/main-docs-sync`** setiap kali fitur, alur navigasi, kontrak data, atau batas keamanan berubah.
@@ -13,7 +13,7 @@ Dokumen ini memetakan **aktor**, **diagram alur utama (Mermaid)**, dan **cerita 
 | Aktor | Peran |
 | :--- | :--- |
 | **Pemanah (Galaxy S26+ / DeX / Web)** | Pengguna utama yang mencatat sesi latihan panahan tradisional, memantau riwayat/grafik, mengatur tema/data, dan opsional meminta analisis AI. |
-| **Penyimpanan Lokal** | `SharedPreferences` (Flutter: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, `keman_theme_mode_v1`) dan `localStorage` (Web). |
+| **Penyimpanan Lokal** | `SharedPreferences` (Flutter: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, `keman_theme_mode_v1`, `keman_hidden_dates_v1`, `keman_hide_timeline_rail_v1`) dan `localStorage` (Web). |
 | **Backend Proxy (`/api/tracker-insight`)** | Server Node.js yang memvalidasi rate limit, `Content-Type`, ukuran `≤ 256 KB`, melakukan sanitasi ulang, dan menyimpan `GEMINI_API_KEY` di environment server. |
 | **Gemini API** | Layanan AI eksternal yang hanya dipanggil oleh Backend Proxy menggunakan header `x-goog-api-key`. |
 | **Maintainer / Antigravity Agent** | Mengelola rilis APK, menjaga isolasi 3 branch, memperbarui aturan/skill agen, dan menyinkronkan dokumentasi ke `main` via Pull Request. |
@@ -32,12 +32,12 @@ flowchart LR
     GeminiAPI(["Gemini API"])
     GitHubCI(["GitHub Actions CI & Releases"])
 
-    subgraph System["Keman Tracker (v1.1.0)"]
+    subgraph System["Keman Tracker (v1.1.1)"]
         subgraph Logging["Pencatatan Latihan"]
             UC01(["UC-01: Catat Sesi & Skor A1..An"])
         end
         subgraph Review["Riwayat & Analisis Tren"]
-            UC02(["UC-02: Filter & Tinjau Riwayat"])
+            UC02(["UC-02: Timeline Harian, Lipat & Sembunyikan Riwayat"])
             UC03(["UC-03: Lihat Grafik Tren 7 Hari"])
         end
         subgraph AI["AI Insight (Aman)"]
@@ -128,18 +128,22 @@ sequenceDiagram
 
 ---
 
-### `UC-02` — Filter & Tinjau Riwayat Latihan
+### `UC-02` — Timeline Harian, Lipat & Sembunyikan Riwayat Latihan
 - **Aktor:** Pemanah, Penyimpanan Lokal.
 - **Prasyarat:** Pemanah membuka tab **Riwayat** (melalui `NavigationBar`, `NavigationRail`, Drawer, atau `SnackBar` `"Lihat Riwayat"`).
 - **Alur Utama:**
-  1. Strip ringkasan KPI menampilkan `SESI`, `TOTAL PANAH`, `TOTAL SKOR`, dan `RATA-RATA / PANAH` sesuai filter aktif.
-  2. Pemanah menyaring sesi menggunakan `FilterChip` (`Hari Ini`, `7 Hari`, `Semua`, atau `Pilih Tanggal`).
-  3. Setiap kartu sesi menampilkan busur, tanggal WIB, teknik, `DL`, jarak, jumlah panah, total skor (`pts`), rata-rata/panah, badge skor **`A1:x`**, catatan rilis tersanitasi, `entry_id`, dan tombol **`Hapus`**.
-  4. Untuk sesi `> 12` anak panah, badge otomatis terlipat dengan tombol **`+N lainnya`** / **`Ringkas`**.
+  1. Strip ringkasan KPI menampilkan `SESI`, `TOTAL PANAH`, `TOTAL SKOR`, dan `RATA-RATA / PANAH` sesuai filter aktif (`FilterChip`: `Hari Ini`, `7 Hari`, `Semua`, atau `Pilih Tanggal`).
+  2. Di Flutter (`v1.1.1+4`), daftar riwayat dikelompokkan per tanggal dalam **Option 3 — Vertical Date Timeline** (kolom lingkaran tanggal + garis vertikal kuningan di sisi kiri) dengan **Header Ringkasan Harian** yang selalu tampil (tanggal Indonesia & jumlah sesi, busur/`bowSummary`, `DL`, teknik, jarak gabungan bila campuran, **`Total: X pts`**, dan **`Rata-rata: Y,Y / sesi`** beserta `/ panah`).
+  3. Hanya tanggal terbaru yang terbuka secara default (tanggal lama terlipat); bilah utilitas menyediakan tombol **`Lipat Semua`** / **`Buka Semua`** serta tombol **`Tampilan`** (atau chip **`N tanggal disembunyikan · Kelola`**).
+  4. Setiap kartu detail sesi anak (urutan terbaru di atas, bernomor kronologis `Sesi #N` hingga `#1` beserta jam WIB bila tersedia) menampilkan pill pembeda hanya untuk parameter setup campuran, **`Total Skor (pts)`**, **`Rata-rata: X,XX / panah`** (`session_avg_<entry_id>`), badge skor **`A1:x`** (terlipat otomatis bila `> 12` panah dengan **`+N lainnya`** / **`Ringkas`**), catatan rilis tersanitasi, `entry_id`, dan tombol **`Hapus`**.
+  5. Pemanah dapat mengetuk ikon **sembunyikan (eye-off)** pada header tanggal untuk langsung menyembunyikan tanggal tersebut di tampilan `Riwayat Latihan` (tersimpan di `keman_hidden_dates_v1`). `SnackBar` mengambang dengan tombol **`Urungkan`** (`persist: false`) otomatis hilang setelah 4 detik agar tidak menghalangi tombol **`Simpan Sesi`** saat berpindah tab.
+  6. Lembar **`Kelola Tampilan Tanggal`** memungkinkan pemanah memulihkan tanggal tersembunyi satu per satu / sekaligus (**`Tampilkan Semua Tanggal`**) serta mengaktifkan toggle **`Sembunyikan kolom tanggal di kiri`** (`keman_hide_timeline_rail_v1`).
 - **Alternatif / Penanganan Error:**
-  - Bila filter tidak memiliki sesi, tampil empty state; jika total data kosong, tersedia pintasan **`Muat Contoh CSV`**.
+  - Menyembunyikan tanggal **hanya memengaruhi tampilan `Riwayat Latihan`**; KPI strip, `Grafik Tren Latihan`, Backup JSON, dan Export CSV tetap menghitung seluruh data.
+  - Menyimpan sesi baru pada tanggal yang tersembunyi atau memilih tanggal tersebut lewat **`Pilih Tanggal`** akan membuka (*auto-unhide*) tanggal itu secara otomatis.
+  - Bila seluruh tanggal pada filter aktif disembunyikan, tampil empty state dengan aksi **`Tampilkan Semua Tanggal`**; bila filter memang kosong atau seluruh data kosong, tersedia empty state dan pintasan **`Muat Contoh CSV`**.
   - Di **Samsung DeX** (`≥ 900dp`), `Riwayat Latihan` tampil berdampingan dengan `Grafik Tren Latihan`.
-- **Kriteria Penerimaan:** Urutan sesi selalu terbaru lebih dulu (`dateWib`, lalu `createdAt`), penghapusan langsung memperbarui KPI, grafik, dan penyimpanan lokal.
+- **Kriteria Penerimaan:** Urutan tanggal dan sesi selalu terbaru lebih dulu, status tanggal tersembunyi dan toggle kolom tanggal kiri bertahan lintas restart aplikasi, penghapusan langsung memperbarui KPI, grafik, dan penyimpanan lokal, serta tidak ada *overflow* pada viewport `412×915` maupun `1280×800`.
 
 ---
 
@@ -221,7 +225,7 @@ sequenceDiagram
 - **Aktor:** Pemanah, Penyimpanan Lokal.
 - **Prasyarat:** Aplikasi berjalan pada Galaxy S26+ (`< 900dp`) atau Samsung DeX (`≥ 900dp`).
 - **Alur Utama:**
-  1. Pada mobile, **`NavigationBar`** bawah menampung 3 tab utama (**`Catat`**, **`Riwayat`**, **`AI Insight`**) dan tombol menu `AppBar` membuka **`NavigationDrawer`** (modul aktif **`Panahan`**, pintasan tab, **`Pengaturan & Data`**, versi `v1.1.0`, dan pemilih tema).
+  1. Pada mobile, **`NavigationBar`** bawah menampung 3 tab utama (**`Catat`**, **`Riwayat`**, **`AI Insight`**) dan tombol menu `AppBar` membuka **`NavigationDrawer`** (modul aktif **`Panahan`**, pintasan tab, **`Pengaturan & Data`**, versi `v1.1.1`, dan pemilih tema).
   2. Pada Samsung DeX (`≥ 900dp`), navigasi otomatis beralih ke **`NavigationRail`** kiri dengan tata letak 2 kolom cerdas serta pintasan `Ctrl+1/2/3`, `Ctrl+,`, dan `Ctrl+Enter`.
   3. Perpindahan tab menggunakan **`IndexedStack`** sehingga isian `A1..An` setengah jalan maupun request AI aktif tetap utuh.
   4. Pemanah memilih tema **`Gelap`** (Obsidian & Brass), **`Terang`** (Parchment & Deep Bronze), atau **`Sistem`** dari Drawer atau **`Pengaturan & Data`**; pilihan tersimpan pada kunci `keman_theme_mode_v1`.
