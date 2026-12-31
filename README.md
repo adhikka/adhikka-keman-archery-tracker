@@ -1,10 +1,10 @@
 # Keman Tracker — Flutter Native Android
 
-Branch **`feat/flutter-archery-tracker`** khusus memuat source code aplikasi mobile **Flutter/Dart native Android** (`flutter_app/`) dan workflow CI build APK (`.github/workflows/build-apk.yml`).
+Branch **`feat/flutter-archery-tracker`** khusus memuat source code aplikasi mobile **Flutter/Dart native Android** (`flutter_app/`), workflow CI build APK (`.github/workflows/build-apk.yml`), serta aturan & skill agen (`.agents/`).
 
 - **Application / Package ID:** `id.adhikka.keman.tracker`
 - **Target perangkat:** Samsung Galaxy S26 Plus (`NavigationBar` bawah + `NavigationDrawer`) & Samsung DeX (`≥ 900dp` `NavigationRail` + layout 2 kolom + pintasan `Ctrl+1/2/3`, `Ctrl+,`, `Ctrl+Enter`)
-- **Rilis APK otomatis:** https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.1.0-apk
+- **Rilis APK otomatis:** https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.1.1-apk
 
 ## Fitur Utama
 
@@ -13,9 +13,11 @@ Branch **`feat/flutter-archery-tracker`** khusus memuat source code aplikasi mob
   - **Navigation Drawer** siap multi-modul (saat ini modul **Panahan** aktif) dengan pintasan tab, akses **Pengaturan & Data**, dan pemilih tema cepat.
   - Halaman **Pengaturan & Data** terdedikasi untuk **Tema (`Gelap` / `Terang` / `Sistem`)**, **URL Backend AI**, **Backup JSON**, **Export/Import CSV** (cakupan ekspor independen), **Muat Contoh CSV**, dan **Reset Harian** dengan dialog konfirmasi.
 - Form input cepat default panahan tradisional (`laminated Turkish bow / Allawn Archery`, `28"`, `thumb-draw`, jarak, jumlah anak panah `1–36`, input skor per anak panah `A1..An` bernilai `0–10` dengan tombol ketuk cepat & auto-advance, kalkulasi otomatis `Total Skor` & `Rata-rata`, serta catatan rilis dengan deteksi dini pola sensitif).
-- Penyimpanan lokal persisten (`shared_preferences`, kunci `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, dan `keman_theme_mode_v1`).
+- Penyimpanan lokal persisten (`shared_preferences`: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, `keman_theme_mode_v1`, `keman_hidden_dates_v1`, dan `keman_hide_timeline_rail_v1`).
 - Banner pengingat sanitasi wajib: `"Pastikan catatan log sudah disanitasi sebelum diekspor."`
-- **Riwayat Latihan** dengan filter tanggal (`FilterChip`) dan badge skor `A1:x` (terlipat bila > 12 panah).
+- **Riwayat Latihan (Option 3 — Vertical Date Timeline):**
+  - Pengelompokan harian dengan garis & lingkaran tanggal di sisi kiri, header ringkas (tanggal, busur, `DL`, teknik, jarak, total poin, rata-rata/sesi & `/panah`), lipat/buka per hari (`Lipat Semua` / `Buka Semua`), sembunyikan tanggal persisten dengan `Urungkan` (khusus tampilan Riwayat; KPI, grafik, dan ekspor tetap utuh), serta lembar **`Kelola Tampilan Tanggal`** untuk memulihkan tanggal dan toggle kolom tanggal kiri.
+  - Setiap kartu detail sesi menampilkan `Sesi #N`, jam WIB (bila tersedia), pill pembeda saat setup campuran, **`Total Skor (pts)`**, **`Rata-rata: X,XX / panah`**, badge `A1:x` (terlipat bila > 12 panah), catatan, dan tombol `Hapus`.
 - **Grafik Tren Latihan** (line chart `CustomPainter` tanpa dependensi eksternal, di bawah `Riwayat Latihan` pada mobile & berdampingan pada DeX, parameter tunggal **`Pilih Tanggal`** untuk tren 7 hari).
 - **AI Insight (Aman):** opsional melalui URL backend **HTTPS** (wajib tanpa menanam `GEMINI_API_KEY` di dalam APK; filter tanggal independen, batas payload 256 KB, anti double-submit, timeout, dan penanganan `429`/`5xx`/network error).
 
@@ -34,5 +36,5 @@ flutter build apk --release --split-per-abi --target-platform android-arm64
 
 ## Branch Terkait
 
-- **[`main`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/main):** `AGENTS.md`, arsip rencana (`docs/plans/`), dan konfigurasi bersama.
+- **[`main`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/main):** `AGENTS.md`, `docs/use-cases.md`, arsip rencana (`docs/plans/`), dan konfigurasi bersama.
 - **[`feat/archery-tracker-mvp`](https://github.com/adhikka/adhikka-keman-archery-tracker/tree/feat/archery-tracker-mvp):** platform **Web** (frontend + backend Node.js `POST /api/tracker-insight`).

@@ -63,6 +63,7 @@ void main() {
     expect(find.textContaining('sk-test1234567890abcdef'), findsNothing);
     expect(find.text('A1:8'), findsOneWidget);
     expect(find.text('A6:8'), findsOneWidget);
+    expect(find.text('Rata-rata: 8,00 / panah'), findsOneWidget);
 
     // Grafik Tren Latihan berada tepat di bawah Riwayat Latihan pada mobile
     final historyY = tester.getTopLeft(find.text('Riwayat Latihan')).dy;

@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'archery_session.dart';
 
-const String appVersionName = '1.1.0';
-const String appVersionLabel = '1.1.0+3';
+const String appVersionName = '1.1.1';
+const String appVersionLabel = '1.1.1+4';
 const String appPackageId = 'id.adhikka.keman.tracker';
 
 /// Modul aplikasi di Navigation Drawer (mudah diperluas untuk modul AGENTS.md lain).

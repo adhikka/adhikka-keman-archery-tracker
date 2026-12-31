@@ -8,6 +8,8 @@ import '../models/archery_session.dart';
 const String storageKeyEntries = 'keman_archery_tracker_v1';
 const String storageKeyBackendUrl = 'keman_ai_backend_url_v1';
 const String storageKeyThemeMode = 'keman_theme_mode_v1';
+const String storageKeyHiddenDates = 'keman_hidden_dates_v1';
+const String storageKeyHideTimelineRail = 'keman_hide_timeline_rail_v1';
 
 class StorageService {
   StorageService([this._prefs]);
@@ -88,5 +90,47 @@ class StorageService {
       ThemeMode.dark => 'dark',
     };
     await prefs.setString(storageKeyThemeMode, value);
+  }
+
+  Future<Set<String>> loadHiddenDates() async {
+    try {
+      final prefs = await _ensurePrefs();
+      final raw = prefs.getStringList(storageKeyHiddenDates);
+      if (raw == null || raw.isEmpty) {
+        return <String>{};
+      }
+      final isoPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+      return raw
+          .map((item) => item.trim())
+          .where(isoPattern.hasMatch)
+          .toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  Future<void> saveHiddenDates(Set<String> dates) async {
+    final prefs = await _ensurePrefs();
+    final isoPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+    final sorted = dates
+        .map((item) => item.trim())
+        .where(isoPattern.hasMatch)
+        .toList()
+      ..sort();
+    await prefs.setStringList(storageKeyHiddenDates, sorted);
+  }
+
+  Future<bool> loadHideTimelineRail() async {
+    try {
+      final prefs = await _ensurePrefs();
+      return prefs.getBool(storageKeyHideTimelineRail) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> saveHideTimelineRail(bool hide) async {
+    final prefs = await _ensurePrefs();
+    await prefs.setBool(storageKeyHideTimelineRail, hide);
   }
 }

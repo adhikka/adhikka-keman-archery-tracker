@@ -47,6 +47,10 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   final ValueNotifier<List<ArcherySession>> _entriesNotifier =
       ValueNotifier<List<ArcherySession>>(<ArcherySession>[]);
   final ValueNotifier<String> _backendUrlNotifier = ValueNotifier<String>('');
+  final ValueNotifier<Set<String>> _hiddenDatesNotifier =
+      ValueNotifier<Set<String>>(<String>{});
+  final ValueNotifier<bool> _hideTimelineRailNotifier =
+      ValueNotifier<bool>(false);
   late final ValueNotifier<ThemeMode> _themeModeNotifier;
 
   final _bowCtrl = TextEditingController(text: defaultBow);
@@ -122,6 +126,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     _aiFocusCtrl.dispose();
     _entriesNotifier.dispose();
     _backendUrlNotifier.dispose();
+    _hiddenDatesNotifier.dispose();
+    _hideTimelineRailNotifier.dispose();
     _themeModeNotifier.dispose();
     super.dispose();
   }
@@ -129,18 +135,64 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   Future<void> _bootstrap() async {
     final loadedEntries = await _storage.loadEntries();
     final savedUrl = await _storage.loadBackendUrl();
+    final savedHiddenDates = await _storage.loadHiddenDates();
+    final savedHideRail = await _storage.loadHideTimelineRail();
     if (!mounted) {
       return;
     }
     setState(() {
       _entriesNotifier.value = loadedEntries;
       _backendUrlNotifier.value = savedUrl;
+      _hiddenDatesNotifier.value = savedHiddenDates;
+      _hideTimelineRailNotifier.value = savedHideRail;
       _isBootstrapping = false;
     });
   }
 
   void _setEntries(List<ArcherySession> next) {
     _entriesNotifier.value = next;
+  }
+
+  Future<void> _hideDate(String dateWib) async {
+    final next = <String>{..._hiddenDatesNotifier.value, dateWib};
+    _hiddenDatesNotifier.value = next;
+    await _storage.saveHiddenDates(next);
+    if (!mounted) {
+      return;
+    }
+    _showToast(
+      'Tanggal $dateWib disembunyikan.',
+      isWarning: true,
+      action: SnackBarAction(
+        label: 'Urungkan',
+        textColor: KemanPalette.of(context).accent,
+        onPressed: () {
+          _unhideDate(dateWib);
+        },
+      ),
+    );
+  }
+
+  Future<void> _unhideDate(String dateWib) async {
+    if (!_hiddenDatesNotifier.value.contains(dateWib)) {
+      return;
+    }
+    final next = <String>{..._hiddenDatesNotifier.value}..remove(dateWib);
+    _hiddenDatesNotifier.value = next;
+    await _storage.saveHiddenDates(next);
+  }
+
+  Future<void> _unhideAllDates() async {
+    if (_hiddenDatesNotifier.value.isEmpty) {
+      return;
+    }
+    _hiddenDatesNotifier.value = <String>{};
+    await _storage.saveHiddenDates(<String>{});
+  }
+
+  Future<void> _setHideTimelineRail(bool hide) async {
+    _hideTimelineRailNotifier.value = hide;
+    await _storage.saveHideTimelineRail(hide);
   }
 
   void _handleThemeModeChanged(ThemeMode mode) {
@@ -245,6 +297,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
             style: TextStyle(color: textColor, fontSize: 13.5),
           ),
           action: action,
+          persist: false,
           duration: Duration(seconds: action != null ? 4 : 3),
         ),
       );
@@ -355,6 +408,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       _notesCtrl.clear();
     });
     await _persistEntries();
+    await _unhideDate(_formDateWib);
     if (!mounted) {
       return;
     }
@@ -766,6 +820,9 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               isDexWide: isDexWide,
               allEntries: _entries,
               filteredEntries: historyFiltered,
+              entriesListenable: _entriesNotifier,
+              hiddenDatesListenable: _hiddenDatesNotifier,
+              hideTimelineRailListenable: _hideTimelineRailNotifier,
               filterMode: _historyFilterMode,
               filterDateWib: _historyFilterDateWib,
               trendDateWib: _trendDateWib,
@@ -781,10 +838,13 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                 initialDateWib: _historyFilterDateWib.isEmpty
                     ? getTodayWib()
                     : _historyFilterDateWib,
-                onPicked: (d) => setState(() {
-                  _historyFilterMode = DateFilterMode.specificDate;
-                  _historyFilterDateWib = d;
-                }),
+                onPicked: (d) {
+                  _unhideDate(d);
+                  setState(() {
+                    _historyFilterMode = DateFilterMode.specificDate;
+                    _historyFilterDateWib = d;
+                  });
+                },
               ),
               onPickTrendDate: () => _pickDate(
                 dialogContext: context,
@@ -794,6 +854,10 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               onLoadSampleCsv: _handleLoadSampleCsv,
               onToggleArrowsExpanded: _toggleArrowsExpanded,
               onDeleteEntry: _deleteEntry,
+              onHideDate: _hideDate,
+              onUnhideDate: _unhideDate,
+              onUnhideAllDates: _unhideAllDates,
+              onHideTimelineRailChanged: _setHideTimelineRail,
             ),
             AiInsightTab(
               isDexWide: isDexWide,

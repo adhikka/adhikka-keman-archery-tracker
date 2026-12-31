@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tracker/main.dart';
+import 'package:tracker/models/app_navigation.dart';
 import 'package:tracker/models/archery_session.dart';
 import 'package:tracker/services/storage_service.dart';
 
@@ -65,7 +66,7 @@ void main() {
     expect(find.byKey(const Key('nav_drawer')), findsOneWidget);
     expect(find.text('Panahan'), findsOneWidget);
     expect(find.text('Aktif'), findsOneWidget);
-    expect(find.text('v1.1.0'), findsOneWidget);
+    expect(find.text('v$appVersionName'), findsOneWidget);
     expect(find.text('Segera'), findsNothing);
 
     await tester.tap(find.byKey(const Key('drawer_settings_item')));
@@ -73,7 +74,7 @@ void main() {
 
     expect(find.text('Pengaturan & Data'), findsOneWidget);
     expect(find.text('Versi'), findsOneWidget);
-    expect(find.text('1.1.0+3'), findsOneWidget);
+    expect(find.text(appVersionLabel), findsOneWidget);
     expect(find.text('id.adhikka.keman.tracker'), findsOneWidget);
   });
 
