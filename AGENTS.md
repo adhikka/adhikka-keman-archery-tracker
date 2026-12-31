@@ -26,22 +26,27 @@ Struktur kode per branch:
   - `server/tracker-insight-route.mjs` — handler `handleTrackerInsightRequest()`, `createRateLimiter()`, `extractClientIp()`, `buildMockInsight()`
   - `Dockerfile`, `.dockerignore` — image produksi `node:22-alpine` non-root (`HOST=0.0.0.0`, `PORT=8080`, `API_ONLY=true`, `TRUST_PROXY=true`, `RATE_LIMIT_MAX=15`, `RATE_LIMIT_WINDOW_MS=60000`)
 - **Aplikasi Flutter Native Android (`feat/flutter-archery-tracker`, `flutter_app/`):**
-  - Package / Application ID: `id.adhikka.keman.tracker` (`version: 1.0.1+2`, `minSdk=24`, `targetSdk=36`, `compileSdk=36`, `android:allowBackup="false"`)
-  - `lib/models/archery_session.dart`, `lib/services/csv_sanitizer.dart`, `lib/services/storage_service.dart` (`shared_preferences`: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`), `lib/services/ai_insight_client.dart`, `lib/services/file_transfer_service.dart` (`share_plus` & `file_picker`), `lib/screens/tracker_home_page.dart`, `lib/theme/keman_theme.dart`, `lib/widgets/bow_mark.dart`, `lib/widgets/arrow_scores_input.dart` (input skor per anak panah `A1..An`, `0–10`, ketuk cepat + auto-advance cerdas), `lib/widgets/score_trend_card.dart` (line chart `"Grafik Tren Latihan"` 7 hari dengan kontrol tunggal `"Pilih Tanggal"`, di bawah `"Riwayat Latihan"`)
+  - Package / Application ID: `id.adhikka.keman.tracker` (`version: 1.1.0+3`, `minSdk=24`, `targetSdk=36`, `compileSdk=36`, `android:allowBackup="false"`)
+  - Arsitektur **Material Design 3 & Navigasi Hibrida (Opsi C)**:
+    - `lib/models/app_navigation.dart` (`AppModule`, `TrackerTab`, `DateFilterMode`, helper `filterSessionsByDate()`), `lib/models/archery_session.dart`
+    - `lib/services/csv_sanitizer.dart`, `lib/services/storage_service.dart` (`shared_preferences`: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, `keman_theme_mode_v1`), `lib/services/ai_insight_client.dart`, `lib/services/file_transfer_service.dart` (`share_plus` & `file_picker`)
+    - `lib/theme/keman_theme.dart` (`KemanPalette` `ThemeExtension` untuk tema Dark Obsidian & Brass, Light Warm Parchment & Deep Bronze, serta tema komponen M3 penuh)
+    - `lib/screens/tracker_home_page.dart` (`IndexedStack` 3 tab + `NavigationBar` mobile / `NavigationRail` DeX + `KemanNavigationDrawer` siap multi-modul), `lib/screens/tabs/catat_tab.dart`, `lib/screens/tabs/riwayat_tab.dart`, `lib/screens/tabs/ai_insight_tab.dart`, `lib/screens/settings_data_page.dart` (tema 3-arah, URL Backend AI, Backup JSON, Export/Import CSV cakupan independen, Muat Contoh CSV, Reset Harian, metadata aplikasi)
+    - `lib/widgets/bow_mark.dart`, `lib/widgets/arrow_scores_input.dart` (input skor per anak panah `A1..An`, `0–10`, ketuk cepat + auto-advance cerdas), `lib/widgets/score_trend_card.dart` (line chart `"Grafik Tren Latihan"` 7 hari dengan kontrol tunggal `"Pilih Tanggal"`, di bawah `"Riwayat Latihan"` di mobile & berdampingan di DeX), `lib/widgets/keman_common_widgets.dart`, `lib/widgets/keman_navigation_drawer.dart`
   - Asset data contoh: `flutter_app/assets/sample-archery-log.csv`
 - **Data Contoh & CI:**
   - `data/sample-archery-log.csv` (`feat/archery-tracker-mvp`) & `flutter_app/assets/sample-archery-log.csv` (`feat/flutter-archery-tracker`) — 3 sesi dummy aman tanpa host, IP, kredensial, atau log internal
-  - `.github/workflows/build-apk.yml` (`feat/flutter-archery-tracker`) — CI GitHub Actions untuk `flutter analyze`, `flutter test`, build `arm64-v8a` release APK & universal debug APK, serta publikasi dinamis berdasarkan `pubspec.yaml` ke GitHub Releases (`v1.0.1-apk`)
+  - `.github/workflows/build-apk.yml` (`feat/flutter-archery-tracker`) — CI GitHub Actions untuk `flutter analyze`, `flutter test`, build `arm64-v8a` release APK & universal debug APK, serta publikasi dinamis berdasarkan `pubspec.yaml` ke GitHub Releases (`v1.1.0-apk`)
 - **Pengujian:**
   - Web & Backend (`feat/archery-tracker-mvp`): `test/csv-sanitizer.test.mjs`, `test/ai-client.test.mjs`, `test/tracker-insight-route.test.mjs`, `test/server.test.mjs`
-  - Flutter/Dart (`feat/flutter-archery-tracker`): `flutter_app/test/csv_sanitizer_test.dart`, `flutter_app/test/ai_insight_client_test.dart`, `flutter_app/test/arrow_scores_input_test.dart`, `flutter_app/test/score_trend_card_test.dart`, `flutter_app/test/widget_test.dart`
+  - Flutter/Dart (`feat/flutter-archery-tracker`): `flutter_app/test/csv_sanitizer_test.dart`, `flutter_app/test/ai_insight_client_test.dart`, `flutter_app/test/arrow_scores_input_test.dart`, `flutter_app/test/score_trend_card_test.dart`, `flutter_app/test/navigation_theme_test.dart`, `flutter_app/test/widget_test.dart`
 
 ## 2. Target Perangkat & Prinsip UX
-- **Mobile-first:** Samsung Galaxy S26 Plus (`412×915` portrait, *dark mode* obsidian hangat `#11110f`/`#191815` dengan aksen kuningan `#d4a259`, tombol *tap target* besar untuk pemakaian satu tangan).
-- **Desktop/Wide:** Responsif untuk Samsung DeX (layout 2 kolom: `≥ 960px` di Web, `≥ 900dp` di Flutter) dengan pintasan keyboard `Ctrl+Enter` / `Cmd+Enter` untuk menyimpan sesi.
+- **Mobile-first:** Samsung Galaxy S26 Plus (`412×915` portrait, default *dark mode* obsidian hangat `#11110f`/`#191815` dengan aksen kuningan `#d4a259`; Flutter juga mendukung tema *Light* perkamen hangat `#f7f3eb` & *System* yang tersimpan di `keman_theme_mode_v1`, tombol *tap target* besar untuk pemakaian satu tangan).
+- **Desktop/Wide:** Responsif untuk Samsung DeX (layout 2 kolom: `≥ 960px` di Web, `≥ 900dp` di Flutter dengan `NavigationRail` kiri) dengan pintasan keyboard `Ctrl+Enter` / `Cmd+Enter` (simpan sesi di `Catat`), serta `Ctrl+1/2/3` & `Ctrl+,` di Flutter.
 - **Offline-first:** Data disimpan lokal di `localStorage` (Web) dan `shared_preferences` (Flutter) menggunakan kunci `keman_archery_tracker_v1`, tanpa wajib login *backend*.
-- **Banner Wajib:** Tampilkan pengingat di bagian atas aplikasi: `"Pastikan catatan log sudah disanitasi sebelum diekspor."`
-- **Reset Harian:** Wajib menggunakan dialog konfirmasi (`<dialog>` di Web, `AlertDialog` di Flutter) sebelum menghapus log tanggal aktif.
+- **Banner Wajib:** Tampilkan pengingat di area ekspor/AI: `"Pastikan catatan log sudah disanitasi sebelum diekspor."`
+- **Reset Harian:** Wajib menggunakan dialog konfirmasi (`<dialog>` di Web, `AlertDialog` di Flutter pada `Pengaturan & Data`) sebelum menghapus log tanggal target.
 
 ## 3. Spesifikasi Domain Panahan (Default)
 - **Busur default:** `laminated Turkish bow / Allawn Archery`
