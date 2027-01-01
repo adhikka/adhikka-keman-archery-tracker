@@ -1,7 +1,7 @@
 # Use Case Diagrams & Use Case Stories — Keman Tracker
 
-Dokumen ini memetakan **aktor**, **diagram alur utama (Mermaid)**, dan **cerita use case (`UC-01`–`UC-09`)** untuk **Keman Tracker** pada baseline:
-- **Flutter Native Android (`feat/flutter-archery-tracker`):** `v1.1.1+4` (`id.adhikka.keman.tracker`, Samsung Galaxy S26+ & Samsung DeX)
+Dokumen ini memetakan **aktor**, **diagram alur utama (Mermaid)**, dan **cerita use case (`UC-01`–`UC-10`)** untuk **Keman Tracker** pada baseline:
+- **Flutter Native Android (`feat/flutter-archery-tracker`):** `v1.2.0+5` (`id.adhikka.keman.tracker`, Samsung Galaxy S26+ & Samsung DeX)
 - **Web MVP + Node.js/Docker AI Proxy (`feat/archery-tracker-mvp`):** Frontend ES Module + `POST /api/tracker-insight` (`API_ONLY=true` di container)
 
 > Dokumen ini dipelihara bersama `AGENTS.md` dan `README.md` melalui skill **`/main-docs-sync`** setiap kali fitur, alur navigasi, kontrak data, atau batas keamanan berubah.
@@ -12,8 +12,8 @@ Dokumen ini memetakan **aktor**, **diagram alur utama (Mermaid)**, dan **cerita 
 
 | Aktor | Peran |
 | :--- | :--- |
-| **Pemanah (Galaxy S26+ / DeX / Web)** | Pengguna utama yang mencatat sesi latihan panahan tradisional, memantau riwayat/grafik, mengatur tema/data, dan opsional meminta analisis AI. |
-| **Penyimpanan Lokal** | `SharedPreferences` (Flutter: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, `keman_theme_mode_v1`, `keman_hidden_dates_v1`, `keman_hide_timeline_rail_v1`) dan `localStorage` (Web). |
+| **Pemanah (Galaxy S26+ / DeX / Web)** | Pengguna utama yang mengelola profil pemanah/busur, mencatat sesi latihan panahan tradisional, memantau riwayat/grafik, mengatur tema/data, dan opsional meminta analisis AI. |
+| **Penyimpanan Lokal** | `SharedPreferences` (Flutter: `keman_archery_tracker_v1`, `keman_ai_backend_url_v1`, `keman_theme_mode_v1`, `keman_hidden_dates_v1`, `keman_hide_timeline_rail_v1`, `keman_archers_v1`, `keman_active_archer_id_v1`, `keman_active_module_v1`) dan `localStorage` (Web). |
 | **Backend Proxy (`/api/tracker-insight`)** | Server Node.js yang memvalidasi rate limit, `Content-Type`, ukuran `≤ 256 KB`, melakukan sanitasi ulang, dan menyimpan `GEMINI_API_KEY` di environment server. |
 | **Gemini API** | Layanan AI eksternal yang hanya dipanggil oleh Backend Proxy menggunakan header `x-goog-api-key`. |
 | **Maintainer / Antigravity Agent** | Mengelola rilis APK, menjaga isolasi 3 branch, memperbarui aturan/skill agen, dan menyinkronkan dokumentasi ke `main` via Pull Request. |
@@ -32,8 +32,11 @@ flowchart LR
     GeminiAPI(["Gemini API"])
     GitHubCI(["GitHub Actions CI & Releases"])
 
-    subgraph System["Keman Tracker (v1.1.1)"]
-        subgraph Logging["Pencatatan Latihan"]
+    subgraph System["Keman Tracker (v1.2.0)"]
+        subgraph Profiles["Profil Pemanah (Modul #1)"]
+            UC10(["UC-10: Kelola Profil Pemanah & Busur Terstruktur"])
+        end
+        subgraph Logging["Pencatatan Latihan (Modul #2 Panahan)"]
             UC01(["UC-01: Catat Sesi & Skor A1..An"])
         end
         subgraph Review["Riwayat & Analisis Tren"]
@@ -54,6 +57,7 @@ flowchart LR
         end
     end
 
+    Archer --> UC10
     Archer --> UC01
     Archer --> UC02
     Archer --> UC03
@@ -63,6 +67,8 @@ flowchart LR
     Archer --> UC07
     Archer --> UC08
 
+    UC10 --> LocalStore
+    UC10 -.->|"Chip preset busur aktif"| UC01
     UC01 --> LocalStore
     UC02 --> LocalStore
     UC03 --> LocalStore
@@ -107,19 +113,19 @@ sequenceDiagram
 
 ---
 
-## 4. Use Case Stories (`UC-01`–`UC-09`)
+## 4. Use Case Stories (`UC-01`–`UC-10`)
 
 ### `UC-01` — Catat Sesi Panahan & Skor Per Anak Panah (`A1..An`)
 - **Aktor:** Pemanah, Penyimpanan Lokal.
 - **Prasyarat:** Aplikasi terbuka pada tab **Catat** (`Input Sesi Cepat`), tanpa kewajiban login backend.
 - **Alur Utama:**
-  1. Form memuat nilai default (`laminated Turkish bow / Allawn Archery`, `28"`, `thumb-draw`, `18 m`, `6` panah, tanggal hari ini WIB).
-  2. Pemanah menyesuaikan parameter atau memilih preset (`DL`, `jarak`, `jumlah anak panah` `1..36`).
+  1. Form memuat nilai default (`laminated Turkish bow / Allawn Archery`, `28"`, `thumb-draw`, `18 m`, `6` panah, tanggal hari ini WIB). Bila ada pemanah **`Aktif`** dari modul **`Pemanah`**, daftar busur terstrukturnya tampil sebagai chip cepat tepat di bawah kolom **`Busur`**.
+  2. Mengetuk chip busur pemanah aktif mengisi **`Busur`** dengan `bow.name` (dan mengisi **`Draw Length`** otomatis bila `bow.drawLengthIn` tersedia). Pemanah juga dapat menyesuaikan parameter atau preset lainnya (`DL`, `jarak`, `jumlah anak panah` `1..36`).
   3. Pemanah mengisi setiap slot **`A1..An`** (`0–10` bulat) melalui grid numerik atau bar ketuk cepat (`10..0`).
   4. **Ketuk cepat** langsung memajukan fokus ke panah berikutnya; **keyboard** memajukan fokus pada `0`, `2–9`, `10`, dan menahan fokus pada `1` agar input `10` mulus.
   5. **`Total Skor`** dihitung otomatis (*read-only*, jumlah `A1..An`) dan **`Rata-rata`** ditampilkan dalam format `X,XX poin / panah`.
-  6. Pemanah menambahkan `Catatan Rilis` (opsional); jika terdeteksi pola sensitif (IP/port, token, password, secret, `api_key`), aplikasi menampilkan peringatan dini sebelum disimpan.
-  7. Pemanah mengetuk **`Simpan Sesi`** (atau `Ctrl+Enter` / `Cmd+Enter`). Aplikasi menyamarkan pola sensitif, menyimpan ke penyimpanan lokal, mengosongkan `A1..An` & catatan, tetap berada di tab **Catat**, dan menampilkan `SnackBar` dengan aksi **`Lihat Riwayat`**.
+  6. Pemanah menambahkan `Catatan Rilis` (opsional); jika terdeteksi pola sensitif (IP/port, token, password, secret, `api_key`, atau alamat **email**), aplikasi menampilkan peringatan dini sebelum disimpan.
+  7. Pemanah mengetuk **`Simpan Sesi`** (atau `Ctrl+Enter` / `Cmd+Enter`). Aplikasi menyamarkan pola sensitif (termasuk email → `[REDACTED_EMAIL]`), menyimpan ke penyimpanan lokal, mengosongkan `A1..An` & catatan, tetap berada di tab **Catat**, dan menampilkan `SnackBar` dengan aksi **`Lihat Riwayat`**.
 - **Alternatif / Penanganan Error:**
   - Bila ada `A1..An` yang masih kosong, penyimpanan diblokir dan fokus diarahkan ke slot kosong pertama (`belum diisi: A<k>`).
   - Mengubah jumlah panah `n` mempertahankan skor awalan yang sudah diisi (*prefix preserved*).
@@ -225,12 +231,12 @@ sequenceDiagram
 - **Aktor:** Pemanah, Penyimpanan Lokal.
 - **Prasyarat:** Aplikasi berjalan pada Galaxy S26+ (`< 900dp`) atau Samsung DeX (`≥ 900dp`).
 - **Alur Utama:**
-  1. Pada mobile, **`NavigationBar`** bawah menampung 3 tab utama (**`Catat`**, **`Riwayat`**, **`AI Insight`**) dan tombol menu `AppBar` membuka **`NavigationDrawer`** (modul aktif **`Panahan`**, pintasan tab, **`Pengaturan & Data`**, versi `v1.1.1`, dan pemilih tema).
-  2. Pada Samsung DeX (`≥ 900dp`), navigasi otomatis beralih ke **`NavigationRail`** kiri dengan tata letak 2 kolom cerdas serta pintasan `Ctrl+1/2/3`, `Ctrl+,`, dan `Ctrl+Enter`.
-  3. Perpindahan tab menggunakan **`IndexedStack`** sehingga isian `A1..An` setengah jalan maupun request AI aktif tetap utuh.
+  1. Pada mobile, tombol menu `AppBar` membuka **`NavigationDrawer`** dengan 2 modul aktif berurutan (**#1 `Pemanah`**, **#2 `Panahan`**), navigasi kontekstual (`Daftar Pemanah` atau `Catat`/`Riwayat`/`AI Insight`), **`Pengaturan & Data`**, versi `v1.2.0`, dan pemilih tema. Bottom **`NavigationBar`** (3 tab) hanya tampil saat modul **`Panahan`** aktif.
+  2. Pada Samsung DeX (`≥ 900dp`), **`NavigationRail`** kiri menempatkan **`Pemanah`** di urutan **#1**, diikuti **`Catat`**, **`Riwayat`**, dan **`AI Insight`**, dengan tata letak 2 kolom cerdas serta pintasan `Ctrl+0`, `Ctrl+1/2/3`, `Ctrl+,`, dan `Ctrl+Enter`.
+  3. Perpindahan antar modul maupun tab menggunakan **`IndexedStack`** sehingga isian `A1..An` setengah jalan maupun request AI aktif tetap utuh; modul terakhir yang dibuka disimpan pada `keman_active_module_v1`.
   4. Pemanah memilih tema **`Gelap`** (Obsidian & Brass), **`Terang`** (Parchment & Deep Bronze), atau **`Sistem`** dari Drawer atau **`Pengaturan & Data`**; pilihan tersimpan pada kunci `keman_theme_mode_v1`.
 - **Alternatif / Penanganan Error:**
-  - Bila nilai tema di penyimpanan lokal hilang atau tidak valid, aplikasi otomatis kembali ke default **`Gelap`**.
+  - Bila nilai tema atau modul di penyimpanan lokal hilang/tidak valid, aplikasi otomatis kembali ke default **`Gelap`** dan **`Panahan` (`Catat`)**.
 - **Kriteria Penerimaan:** Tidak ada *overflow* pada viewport `412×915` maupun `1280×800` di mode **Gelap** dan **Terang**, dan warna status bar/navigation bar Android selalu kontras.
 
 ---
@@ -247,3 +253,20 @@ sequenceDiagram
   - Push langsung ke `main` (`HTTP 403`) dan upload APK langsung ke `uploads.github.com` (`HTTP 401`) dihindari; gunakan PR dan GitHub Actions CI.
   - Perubahan hanya pada `.agents/` tidak memicu build APK ulang.
 - **Kriteria Penerimaan:** Ketiga branch tetap bersih sesuai kontrak pemisahan, kedua APK terverifikasi di GitHub Releases, dan dokumentasi `main` selalu selaras.
+
+---
+
+### `UC-10` — Kelola Profil Pemanah & Busur Terstruktur (Offline-Only PII)
+- **Aktor:** Pemanah, Penyimpanan Lokal.
+- **Prasyarat:** Pemanah membuka modul **`Pemanah`** (urutan **#1** di `NavigationDrawer` atau `NavigationRail` Samsung DeX, atau pintasan `Ctrl+0`).
+- **Alur Utama:**
+  1. Layar menampilkan pencarian real-time (`Cari nama, Gmail, atau busur...`), ringkasan jumlah (`X Pemanah · Y Busur`), dan kartu pemanah (avatar monogram, **`Nama`**, badge **`Aktif`** / aksi **`Jadikan Aktif`**, Gmail tervalidasi, tombol **Edit**/**Hapus**, serta chip **`ArcherBow`** terstruktur).
+  2. Pada mobile, pemanah mengetuk FAB **`+ Tambah Pemanah`** untuk membuka **`ArcherFormSheet`**; pada Samsung DeX (`≥ 900dp`), tersedia tampilan 2 kolom master-detail dengan editor busur *inline*.
+  3. Pemanah mengisi **`Nama Pemanah *`**, **`Akun Gmail *`** (validasi *live* ketat domain `@gmail.com` tanpa spasi/`..` dan unik *case-insensitive*), serta menambahkan satu atau lebih busur terstruktur (**`Nama Busur *`**, opsional **`Berat Tarik (#)`** `1..200`, opsional **`Draw Length (")`** `10..45`, atau preset cepat **`+ Turkish Bow · 40# · 28"`**).
+  4. Pemanah mengetuk **`Simpan Pemanah`**. Profil disimpan lokal di `keman_archers_v1` (Gmail dinormalisasi *lowercase*). Bila belum ada pemanah aktif, pemanah pertama otomatis menjadi **`Aktif`** (`keman_active_archer_id_v1`).
+  5. Saat berpindah ke **`Panahan` → `Catat`**, busur milik pemanah **`Aktif`** otomatis tampil sebagai chip cepat di bawah field **`Busur`**; mengetuk chip mengisi **`Busur`** dan **`Draw Length`** (bila tersedia).
+- **Alternatif / Penanganan Error:**
+  - Alamat non-`@gmail.com`, format salah, atau Gmail duplikat ditolak dengan pesan error inline sebelum disimpan.
+  - Menghapus pemanah wajib melewati dialog konfirmasi **`Hapus Pemanah?`** (tidak menghapus riwayat skor latihan); bila pemanah aktif dihapus, aplikasi otomatis memilih pemanah tersisa pertama atau mengosongkan pilihan.
+  - Alamat Gmail **tidak pernah** dimasukkan ke CSV ekspor maupun dikirim ke `POST /api/tracker-insight`.
+- **Kriteria Penerimaan:** CRUD profil & busur terstruktur bertahan lintas restart perangkat, validasi `@gmail.com` ketat & unik berfungsi akurat, preset busur pemanah aktif mengisi form `Catat`, dan tampilan bebas *overflow* pada `412×915` maupun `1280×800`.
