@@ -13,12 +13,13 @@ Repositori ini dipisahkan menjadi **tiga branch** agar dokumentasi, platform Web
 ## Rilis APK Android (Samsung Galaxy S26+)
 
 Unduh APK hasil build otomatis GitHub Actions di halaman Releases:
-- https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.2.0-apk
+- https://github.com/adhikka/adhikka-keman-archery-tracker/releases/tag/v1.3.0-apk
 
 ## Dokumen Utama di `main`
 
 - [`AGENTS.md`](AGENTS.md) — kontrak spesifikasi, skema CSV 10 kolom, aturan keamanan & sanitasi, serta alur kerja agen.
-- [`docs/use-cases.md`](docs/use-cases.md) — diagram use case sistem, diagram sekuens AI Insight (*zero-secrets*), dan cerita use case (`UC-01`–`UC-10`).
+- [`docs/use-cases.md`](docs/use-cases.md) — diagram use case sistem, diagram sekuens AI Insight (*zero-secrets*), dan cerita use case (`UC-01`–`UC-11`).
+- [`docs/plans/pertandingan_module_plan.md`](docs/plans/pertandingan_module_plan.md) — rencana modul **`Pertandingan`** (#3 di `NavigationDrawer` & `NavigationRail`), wizard 3 langkah, format Kumulatif & Kualifikasi + Gugur Head-to-Head (`Sistem Set` / `Total Kumulatif`), & rilis `v1.3.0`.
 - [`docs/plans/pemanah_module_plan.md`](docs/plans/pemanah_module_plan.md) — rencana modul **`Pemanah`** (#1 di `NavigationDrawer` & `NavigationRail`), validasi `@gmail.com` ketat & unik, busur terstruktur `ArcherBow`, integrasi preset `Catat`, & rilis `v1.2.0`.
 - [`docs/plans/riwayat_daily_timeline_plan.md`](docs/plans/riwayat_daily_timeline_plan.md) — rencana pengelompokan timeline harian `Riwayat` (Opsi 3), lipat/buka, sembunyikan tanggal + `Urungkan`, rata-rata per sesi, & rilis `v1.1.1`.
 - [`docs/plans/m3_hybrid_navigation_plan.md`](docs/plans/m3_hybrid_navigation_plan.md) — rencana adaptasi Material Design 3, navigasi hibrida Opsi C (`NavigationBar`/`NavigationRail` + `NavigationDrawer`), `Pengaturan & Data`, tema 3-arah, & rilis `v1.1.0`.
