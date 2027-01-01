@@ -11,6 +11,7 @@ class KemanNavigationDrawer extends StatelessWidget {
     required this.activeModule,
     required this.activeTab,
     required this.archerCount,
+    required this.competitionCount,
     required this.themeMode,
     required this.onSelectModule,
     required this.onSelectTab,
@@ -21,6 +22,7 @@ class KemanNavigationDrawer extends StatelessWidget {
   final AppModule activeModule;
   final TrackerTab activeTab;
   final int archerCount;
+  final int competitionCount;
   final ThemeMode themeMode;
   final ValueChanged<AppModule> onSelectModule;
   final ValueChanged<TrackerTab> onSelectTab;
@@ -31,7 +33,8 @@ class KemanNavigationDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = KemanPalette.of(context);
     final isArchers = activeModule == AppModule.archers;
-    final selectedNavIndex = isArchers ? 0 : activeTab.index;
+    final isCompetitions = activeModule == AppModule.competitions;
+    final selectedNavIndex = (isArchers || isCompetitions) ? 0 : activeTab.index;
 
     return NavigationDrawer(
       key: const Key('nav_drawer'),
@@ -41,6 +44,12 @@ class KemanNavigationDrawer extends StatelessWidget {
         if (isArchers) {
           if (index == 0) {
             onSelectModule(AppModule.archers);
+          } else {
+            onOpenSettings();
+          }
+        } else if (isCompetitions) {
+          if (index == 0) {
+            onSelectModule(AppModule.competitions);
           } else {
             onOpenSettings();
           }
@@ -54,10 +63,10 @@ class KemanNavigationDrawer extends StatelessWidget {
       },
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
           child: Row(
             children: <Widget>[
-              const KemanBowMark(size: 36),
+              const KemanBowMark(size: 34),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -72,7 +81,7 @@ class KemanNavigationDrawer extends StatelessWidget {
                         letterSpacing: -0.2,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Row(
                       children: <Widget>[
                         Flexible(
@@ -116,7 +125,7 @@ class KemanNavigationDrawer extends StatelessWidget {
         ),
         const Divider(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
           child: Text(
             'MODUL',
             style: TextStyle(
@@ -129,7 +138,7 @@ class KemanNavigationDrawer extends StatelessWidget {
         ),
         for (final module in AppModule.values)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
             child: Material(
               color: module == activeModule
                   ? palette.accentSoft
@@ -152,7 +161,7 @@ class KemanNavigationDrawer extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 9,
+                    vertical: 7,
                   ),
                   child: Row(
                     children: <Widget>[
@@ -181,9 +190,13 @@ class KemanNavigationDrawer extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              module == AppModule.archers
-                                  ? '$archerCount pemanah terdaftar'
-                                  : 'Catat · Riwayat · AI',
+                              switch (module) {
+                                AppModule.archers =>
+                                  '$archerCount pemanah terdaftar',
+                                AppModule.archery => 'Catat · Riwayat · AI',
+                                AppModule.competitions =>
+                                  '$competitionCount acara',
+                              },
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
@@ -219,10 +232,10 @@ class KemanNavigationDrawer extends StatelessWidget {
               ),
             ),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         const Divider(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
           child: Text(
             'NAVIGASI',
             style: TextStyle(
@@ -240,6 +253,13 @@ class KemanNavigationDrawer extends StatelessWidget {
             selectedIcon: Icon(Icons.groups),
             label: Text('Daftar Pemanah'),
           )
+        else if (isCompetitions)
+          const NavigationDrawerDestination(
+            key: Key('drawer_nav_competitions_list'),
+            icon: Icon(Icons.emoji_events_outlined),
+            selectedIcon: Icon(Icons.emoji_events),
+            label: Text('Daftar Acara'),
+          )
         else
           for (final tab in TrackerTab.values)
             NavigationDrawerDestination(
@@ -253,7 +273,7 @@ class KemanNavigationDrawer extends StatelessWidget {
           selectedIcon: Icon(Icons.settings),
           label: Text('Pengaturan & Data'),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         const Divider(),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),

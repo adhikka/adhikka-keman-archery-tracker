@@ -66,10 +66,17 @@ void main() {
     expect(find.byKey(const Key('nav_drawer')), findsOneWidget);
     expect(find.text('Pemanah'), findsOneWidget);
     expect(find.text('Panahan'), findsOneWidget);
+    expect(find.text('Pertandingan'), findsOneWidget);
     expect(
       tester.getTopLeft(find.byKey(const Key('drawer_module_archers'))).dy,
       lessThan(
         tester.getTopLeft(find.byKey(const Key('drawer_module_archery'))).dy,
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const Key('drawer_module_archery'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('drawer_module_competitions'))).dy,
       ),
     );
     expect(find.text('Aktif'), findsOneWidget);

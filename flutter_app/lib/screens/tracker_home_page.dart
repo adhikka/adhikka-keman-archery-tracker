@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/app_navigation.dart';
 import '../models/archer_profile.dart';
 import '../models/archery_session.dart';
+import '../models/competition.dart';
 import '../services/ai_insight_client.dart';
 import '../services/csv_sanitizer.dart';
 import '../services/file_transfer_service.dart';
@@ -14,7 +15,10 @@ import '../theme/keman_theme.dart';
 import '../widgets/archer_form_sheet.dart';
 import '../widgets/bow_mark.dart';
 import '../widgets/keman_navigation_drawer.dart';
+import 'competition_create_wizard.dart';
+import 'competition_detail_screen.dart';
 import 'pemanah_screen.dart';
+import 'pertandingan_screen.dart';
 import 'settings_data_page.dart';
 import 'tabs/ai_insight_tab.dart';
 import 'tabs/catat_tab.dart';
@@ -51,6 +55,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       ValueNotifier<List<ArcherySession>>(<ArcherySession>[]);
   final ValueNotifier<List<ArcherProfile>> _archersNotifier =
       ValueNotifier<List<ArcherProfile>>(<ArcherProfile>[]);
+  final ValueNotifier<List<CompetitionEvent>> _competitionsNotifier =
+      ValueNotifier<List<CompetitionEvent>>(<CompetitionEvent>[]);
   final ValueNotifier<String?> _activeArcherIdNotifier =
       ValueNotifier<String?>(null);
   final ValueNotifier<String> _backendUrlNotifier = ValueNotifier<String>('');
@@ -100,6 +106,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
 
   List<ArcherySession> get _entries => _entriesNotifier.value;
   List<ArcherProfile> get _archers => _archersNotifier.value;
+  List<CompetitionEvent> get _competitions => _competitionsNotifier.value;
 
   ArcherProfile? get _activeArcher {
     final activeId = _activeArcherIdNotifier.value;
@@ -147,6 +154,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     _aiFocusCtrl.dispose();
     _entriesNotifier.dispose();
     _archersNotifier.dispose();
+    _competitionsNotifier.dispose();
     _activeArcherIdNotifier.dispose();
     _backendUrlNotifier.dispose();
     _hiddenDatesNotifier.dispose();
@@ -158,6 +166,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   Future<void> _bootstrap() async {
     final loadedEntries = await _storage.loadEntries();
     final loadedArchers = await _storage.loadArchers();
+    final loadedCompetitions = await _storage.loadCompetitions();
     final savedActiveArcherId = await _storage.loadActiveArcherId();
     final savedActiveModule = await _storage.loadActiveModule();
     final savedUrl = await _storage.loadBackendUrl();
@@ -174,6 +183,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     setState(() {
       _entriesNotifier.value = loadedEntries;
       _archersNotifier.value = loadedArchers;
+      _competitionsNotifier.value = loadedCompetitions;
       _activeArcherIdNotifier.value = validActiveArcherId;
       _activeModule = savedActiveModule;
       _backendUrlNotifier.value = savedUrl;
@@ -329,6 +339,111 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       bow.specSummary.isNotEmpty
           ? 'Busur diisi: ${bow.name} (${bow.specSummary}).'
           : 'Busur diisi: ${bow.name}.',
+    );
+  }
+
+  Future<ArcherProfile?> _addArcherInline() async {
+    final created = await showArcherFormSheet(
+      context: context,
+      existingArchers: _archers,
+    );
+    if (created == null || !mounted) {
+      return null;
+    }
+    final next = <ArcherProfile>[..._archers, created];
+    _archersNotifier.value = next;
+    await _storage.saveArchers(next);
+    if (_activeArcherIdNotifier.value == null) {
+      await _setActiveArcher(created.id);
+    } else if (mounted) {
+      setState(() {});
+    }
+    return created;
+  }
+
+  Future<void> _openCreateCompetitionWizard({required bool isDexWide}) async {
+    final created = await Navigator.of(context).push<CompetitionEvent>(
+      MaterialPageRoute<CompetitionEvent>(
+        builder: (_) => CompetitionCreateWizard(
+          initialArchers: _archers,
+          onAddArcherInline: _addArcherInline,
+        ),
+      ),
+    );
+    if (created == null || !mounted) {
+      return;
+    }
+    final next = <CompetitionEvent>[created, ..._competitions];
+    _competitionsNotifier.value = next;
+    await _storage.saveCompetitions(next);
+    if (mounted) {
+      setState(() {});
+    }
+    _showToast('Pertandingan "${created.name}" dibuat.');
+    if (!isDexWide && mounted) {
+      _openCompetitionDetailMobile(created);
+    }
+  }
+
+  Future<void> _updateCompetition(CompetitionEvent updated) async {
+    final next = _competitions
+        .map((item) => item.id == updated.id ? updated : item)
+        .toList();
+    _competitionsNotifier.value = next;
+    await _storage.saveCompetitions(next);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<bool> _confirmDeleteCompetition(CompetitionEvent event) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Pertandingan?'),
+        content: Text(
+          'Hapus acara "${event.name}" beserta seluruh skor kualifikasi dan bagan gugur dari perangkat ini? Profil pemanah dan riwayat latihan tidak ikut terhapus.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const Key('confirm_delete_comp_btn'),
+            style: FilledButton.styleFrom(
+              backgroundColor: KemanPalette.of(ctx).dangerSolid,
+              foregroundColor: KemanPalette.of(ctx).textPrimary,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Ya, Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return false;
+    }
+    final next = _competitions.where((item) => item.id != event.id).toList();
+    _competitionsNotifier.value = next;
+    await _storage.saveCompetitions(next);
+    if (mounted) {
+      setState(() {});
+    }
+    _showToast('Pertandingan "${event.name}" dihapus.', isWarning: true);
+    return true;
+  }
+
+  void _openCompetitionDetailMobile(CompetitionEvent event) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CompetitionDetailScreen(
+          competitionId: event.id,
+          competitionsListenable: _competitionsNotifier,
+          onUpdateCompetition: _updateCompetition,
+          onDeleteCompetition: _confirmDeleteCompetition,
+        ),
+      ),
     );
   }
 
@@ -1092,6 +1207,15 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               onRemoveBow: _removeBowFromArcher,
             ),
             panahanContent,
+            PertandinganScreen(
+              isDexWide: isDexWide,
+              competitions: _competitions,
+              onCreateCompetition: () =>
+                  _openCreateCompetitionWizard(isDexWide: isDexWide),
+              onOpenCompetitionMobile: _openCompetitionDetailMobile,
+              onUpdateCompetition: _updateCompetition,
+              onDeleteCompetition: _confirmDeleteCompetition,
+            ),
           ],
         );
 
@@ -1139,6 +1263,9 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               _selectModule(AppModule.archery);
               setState(() => _activeTab = TrackerTab.aiInsight);
             },
+            const SingleActivator(LogicalKeyboardKey.digit4, control: true): () {
+              _selectModule(AppModule.competitions);
+            },
             const SingleActivator(LogicalKeyboardKey.comma, control: true):
                 _openSettingsPage,
           },
@@ -1151,6 +1278,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                 activeModule: _activeModule,
                 activeTab: _activeTab,
                 archerCount: _archers.length,
+                competitionCount: _competitions.length,
                 themeMode: _themeModeNotifier.value,
                 onSelectModule: _selectModule,
                 onSelectTab: (tab) {
@@ -1161,12 +1289,13 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                 onThemeModeChanged: _handleThemeModeChanged,
               ),
               bottomNavigationBar:
-                  isDexWide || _activeModule == AppModule.archers
+                  isDexWide || _activeModule != AppModule.archery
                       ? null
                       : _buildBottomNavBar(palette),
-              floatingActionButton:
-                  !isDexWide && _activeModule == AppModule.archers
-                      ? FloatingActionButton.extended(
+              floatingActionButton: isDexWide
+                  ? null
+                  : switch (_activeModule) {
+                      AppModule.archers => FloatingActionButton.extended(
                           key: const Key('add_archer_fab'),
                           backgroundColor: palette.accent,
                           foregroundColor: palette.accentInk,
@@ -1176,8 +1305,21 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                             'Tambah Pemanah',
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
-                        )
-                      : null,
+                        ),
+                      AppModule.competitions => FloatingActionButton.extended(
+                          key: const Key('create_competition_fab'),
+                          backgroundColor: palette.accent,
+                          foregroundColor: palette.accentInk,
+                          onPressed: () =>
+                              _openCreateCompetitionWizard(isDexWide: isDexWide),
+                          icon: const Icon(Icons.add),
+                          label: const Text(
+                            'Buat Pertandingan',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      AppModule.archery => null,
+                    },
               body: SafeArea(
                 top: isDexWide,
                 bottom: false,
@@ -1206,9 +1348,11 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   }
 
   PreferredSizeWidget _buildMobileAppBar(KemanPalette palette) {
-    final subtitle = _activeModule == AppModule.archers
-        ? 'Pemanah · ${_archers.length} terdaftar'
-        : _activeTab.subtitle;
+    final subtitle = switch (_activeModule) {
+      AppModule.archers => 'Pemanah · ${_archers.length} terdaftar',
+      AppModule.archery => _activeTab.subtitle,
+      AppModule.competitions => 'Pertandingan · ${_competitions.length} acara',
+    };
     return AppBar(
       titleSpacing: 4,
       leading: IconButton(
@@ -1311,8 +1455,11 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       ThemeMode.system => Icons.brightness_auto_outlined,
     };
 
-    final railIndex =
-        _activeModule == AppModule.archers ? 0 : 1 + _activeTab.index;
+    final railIndex = switch (_activeModule) {
+      AppModule.archers => 0,
+      AppModule.archery => 1 + _activeTab.index,
+      AppModule.competitions => 4,
+    };
 
     return NavigationRail(
       key: const Key('nav_rail'),
@@ -1321,6 +1468,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       onDestinationSelected: (idx) {
         if (idx == 0) {
           _selectModule(AppModule.archers);
+        } else if (idx == 4) {
+          _selectModule(AppModule.competitions);
         } else {
           _selectModule(AppModule.archery);
           setState(() => _activeTab = TrackerTab.values[idx - 1]);
@@ -1353,6 +1502,11 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
             selectedIcon: Icon(tab.selectedIcon),
             label: Text(tab.label),
           ),
+        const NavigationRailDestination(
+          icon: Icon(Icons.emoji_events_outlined),
+          selectedIcon: Icon(Icons.emoji_events),
+          label: Text('Pertandingan'),
+        ),
       ],
       trailing: Expanded(
         child: Align(
@@ -1387,9 +1541,12 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   }
 
   Widget _buildDexHeader(KemanPalette palette) {
-    final headerTitle = _activeModule == AppModule.archers
-        ? 'Keman Tracker · Pemanah (${_archers.length})'
-        : 'Keman Tracker · ${_activeTab.subtitle}';
+    final headerTitle = switch (_activeModule) {
+      AppModule.archers => 'Keman Tracker · Pemanah (${_archers.length})',
+      AppModule.archery => 'Keman Tracker · ${_activeTab.subtitle}',
+      AppModule.competitions =>
+        'Keman Tracker · Pertandingan (${_competitions.length})',
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
       decoration: BoxDecoration(
@@ -1412,7 +1569,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                   ),
                 ),
                 Text(
-                  'Modul ${_activeModule.label} · Ctrl+0 Pemanah · Ctrl+1/2/3 Panahan · Ctrl+, pengaturan',
+                  'Modul ${_activeModule.label} · Ctrl+0 Pemanah · Ctrl+1/2/3 Panahan · Ctrl+4 Pertandingan · Ctrl+, pengaturan',
                   style: TextStyle(
                     fontSize: 12,
                     color: palette.textSecondary,

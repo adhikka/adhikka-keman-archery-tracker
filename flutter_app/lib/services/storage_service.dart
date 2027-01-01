@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_navigation.dart';
 import '../models/archer_profile.dart';
 import '../models/archery_session.dart';
+import '../models/competition.dart';
 
 const String storageKeyEntries = 'keman_archery_tracker_v1';
 const String storageKeyBackendUrl = 'keman_ai_backend_url_v1';
@@ -15,6 +16,7 @@ const String storageKeyHideTimelineRail = 'keman_hide_timeline_rail_v1';
 const String storageKeyArchers = 'keman_archers_v1';
 const String storageKeyActiveArcherId = 'keman_active_archer_id_v1';
 const String storageKeyActiveModule = 'keman_active_module_v1';
+const String storageKeyCompetitions = 'keman_competitions_v1';
 
 class StorageService {
   StorageService([this._prefs]);
@@ -198,9 +200,11 @@ class StorageService {
   Future<AppModule> loadActiveModule() async {
     try {
       final prefs = await _ensurePrefs();
-      final raw = (prefs.getString(storageKeyActiveModule) ?? '').trim().toLowerCase();
+      final raw =
+          (prefs.getString(storageKeyActiveModule) ?? '').trim().toLowerCase();
       return switch (raw) {
         'archers' => AppModule.archers,
+        'competitions' => AppModule.competitions,
         _ => AppModule.archery,
       };
     } catch (_) {
@@ -211,5 +215,42 @@ class StorageService {
   Future<void> saveActiveModule(AppModule module) async {
     final prefs = await _ensurePrefs();
     await prefs.setString(storageKeyActiveModule, module.name);
+  }
+
+  /// Memuat daftar acara Pertandingan (tanpa data Gmail PII).
+  Future<List<CompetitionEvent>> loadCompetitions() async {
+    try {
+      final prefs = await _ensurePrefs();
+      final raw = prefs.getString(storageKeyCompetitions);
+      if (raw == null || raw.trim().isEmpty) {
+        return <CompetitionEvent>[];
+      }
+      final decoded = jsonDecode(raw);
+      final list = switch (decoded) {
+        List<dynamic> l => l,
+        Map<String, dynamic> m when m['competitions'] is List<dynamic> =>
+          m['competitions'] as List<dynamic>,
+        _ => <dynamic>[],
+      };
+      return list
+          .whereType<Map<dynamic, dynamic>>()
+          .map(
+            (item) => CompetitionEvent.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .where((c) => c.name.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return <CompetitionEvent>[];
+    }
+  }
+
+  Future<void> saveCompetitions(List<CompetitionEvent> competitions) async {
+    final prefs = await _ensurePrefs();
+    final payload = <String, dynamic>{
+      'schemaVersion': 1,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      'competitions': competitions.map((c) => c.toJson()).toList(),
+    };
+    await prefs.setString(storageKeyCompetitions, jsonEncode(payload));
   }
 }

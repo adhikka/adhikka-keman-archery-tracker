@@ -2,14 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'archery_session.dart';
 
-const String appVersionName = '1.2.0';
-const String appVersionLabel = '1.2.0+5';
+const String appVersionName = '1.3.0';
+const String appVersionLabel = '1.3.0+6';
 const String appPackageId = 'id.adhikka.keman.tracker';
 
 /// Modul aplikasi di Navigation Drawer & NavigationRail (urutan tampil sesuai deklarasi).
 enum AppModule {
   archers('Pemanah', Icons.groups_outlined, Icons.groups),
-  archery('Panahan', Icons.gps_fixed, Icons.gps_fixed);
+  archery('Panahan', Icons.gps_fixed, Icons.gps_fixed),
+  competitions('Pertandingan', Icons.emoji_events_outlined, Icons.emoji_events);
 
   const AppModule(this.label, this.icon, this.selectedIcon);
 
