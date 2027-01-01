@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/archer_profile.dart';
 import '../../models/archery_session.dart';
 import '../../services/csv_sanitizer.dart';
 import '../../theme/keman_theme.dart';
@@ -26,6 +27,9 @@ class CatatTab extends StatelessWidget {
     required this.notesSanitizePreview,
     required this.todayEntries,
     required this.expandedArrowSessionIds,
+    this.activeArcher,
+    this.onSelectBowPreset,
+    this.onOpenArchers,
     required this.onTechniqueChanged,
     required this.onPickFormDate,
     required this.onDrawLengthPreset,
@@ -56,6 +60,9 @@ class CatatTab extends StatelessWidget {
   final SanitizeResult notesSanitizePreview;
   final List<ArcherySession> todayEntries;
   final Set<String> expandedArrowSessionIds;
+  final ArcherProfile? activeArcher;
+  final ValueChanged<ArcherBow>? onSelectBowPreset;
+  final VoidCallback? onOpenArchers;
 
   final ValueChanged<String> onTechniqueChanged;
   final VoidCallback onPickFormDate;
@@ -257,6 +264,77 @@ class CatatTab extends StatelessWidget {
             controller: bowController,
             textInputAction: TextInputAction.next,
           ),
+          if (activeArcher != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Icon(Icons.person_outline, size: 15, color: palette.accent),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    'Pemanah aktif: ${activeArcher!.name}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+                if (onOpenArchers != null) ...<Widget>[
+                  const SizedBox(width: 6),
+                  TextButton(
+                    key: const Key('catat_change_archer_btn'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 28),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: palette.accentTextLight,
+                    ),
+                    onPressed: onOpenArchers,
+                    child: const Text(
+                      'Ganti',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (activeArcher!.bows.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final bow in activeArcher!.bows)
+                    ActionChip(
+                      key: Key('catat_bow_preset_${bow.id}'),
+                      backgroundColor: palette.elevated,
+                      side: BorderSide(
+                        color: bowController.text.trim() == bow.name
+                            ? palette.accent
+                            : palette.borderSubtle,
+                      ),
+                      labelStyle: TextStyle(
+                        fontSize: 11.5,
+                        color: bowController.text.trim() == bow.name
+                            ? palette.accentTextLight
+                            : palette.textPrimary,
+                      ),
+                      label: Text(
+                        bow.specSummary.isNotEmpty
+                            ? '${bow.name} · ${bow.specSummary}'
+                            : bow.name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: onSelectBowPreset != null
+                          ? () => onSelectBowPreset!(bow)
+                          : null,
+                    ),
+                ],
+              ),
+            ],
+          ],
           const SizedBox(height: 14),
           const KemanFieldLabel('Draw Length'),
           TextField(

@@ -50,6 +50,9 @@ final RegExp _hostPortRe = RegExp(
 final RegExp _standaloneIpv6Re = RegExp(
   r'(?<![A-Za-z0-9:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|::(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}|fe80:(?::[0-9a-fA-F]{0,4}){1,4})(?![A-Za-z0-9:])',
 );
+final RegExp _emailRe = RegExp(
+  r'(?<![A-Za-z0-9._%+\-/\]])[A-Za-z0-9](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9])?@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b',
+);
 final RegExp _validNegativeNumberRe = RegExp(r'^-\d+(?:[.,]\d+)?$');
 final RegExp _negativeFormulaRe = RegExp(r'^-[A-Za-z(]');
 final RegExp _dateWibRe = RegExp(r'^\d{4}-\d{2}-\d{2}$');
@@ -221,6 +224,15 @@ SanitizeResult sanitizeText(String? input) {
       return hit;
     }
     return mark('ip', '[REDACTED_IP]');
+  });
+
+  // 10. Alamat email PII (setelah kredensial URL agar user:pass@host tidak tertimpa)
+  value = value.replaceAllMapped(_emailRe, (m) {
+    final hit = m.group(0)!;
+    if (_alreadyRedactedRe.hasMatch(hit)) {
+      return hit;
+    }
+    return mark('email', '[REDACTED_EMAIL]');
   });
 
   return SanitizeResult(

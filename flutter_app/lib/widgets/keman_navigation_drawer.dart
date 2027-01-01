@@ -10,7 +10,9 @@ class KemanNavigationDrawer extends StatelessWidget {
     super.key,
     required this.activeModule,
     required this.activeTab,
+    required this.archerCount,
     required this.themeMode,
+    required this.onSelectModule,
     required this.onSelectTab,
     required this.onOpenSettings,
     required this.onThemeModeChanged,
@@ -18,7 +20,9 @@ class KemanNavigationDrawer extends StatelessWidget {
 
   final AppModule activeModule;
   final TrackerTab activeTab;
+  final int archerCount;
   final ThemeMode themeMode;
+  final ValueChanged<AppModule> onSelectModule;
   final ValueChanged<TrackerTab> onSelectTab;
   final VoidCallback onOpenSettings;
   final ValueChanged<ThemeMode> onThemeModeChanged;
@@ -26,23 +30,34 @@ class KemanNavigationDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = KemanPalette.of(context);
+    final isArchers = activeModule == AppModule.archers;
+    final selectedNavIndex = isArchers ? 0 : activeTab.index;
+
     return NavigationDrawer(
       key: const Key('nav_drawer'),
-      selectedIndex: activeTab.index,
+      selectedIndex: selectedNavIndex,
       onDestinationSelected: (index) {
         Navigator.of(context).pop();
-        if (index < TrackerTab.values.length) {
-          onSelectTab(TrackerTab.values[index]);
+        if (isArchers) {
+          if (index == 0) {
+            onSelectModule(AppModule.archers);
+          } else {
+            onOpenSettings();
+          }
         } else {
-          onOpenSettings();
+          if (index < TrackerTab.values.length) {
+            onSelectTab(TrackerTab.values[index]);
+          } else {
+            onOpenSettings();
+          }
         }
       },
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
           child: Row(
             children: <Widget>[
-              const KemanBowMark(size: 38),
+              const KemanBowMark(size: 36),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -101,7 +116,7 @@ class KemanNavigationDrawer extends StatelessWidget {
         ),
         const Divider(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
           child: Text(
             'MODUL',
             style: TextStyle(
@@ -114,70 +129,100 @@ class KemanNavigationDrawer extends StatelessWidget {
         ),
         for (final module in AppModule.values)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: module == activeModule
-                    ? palette.accentSoft
-                    : Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            child: Material(
+              color: module == activeModule
+                  ? palette.accentSoft
+                  : Colors.transparent,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
+                side: BorderSide(
                   color: module == activeModule
                       ? palette.borderAccent
                       : palette.borderSubtle,
                 ),
               ),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    module.icon,
-                    size: 19,
-                    color: module == activeModule
-                        ? palette.accentTextLight
-                        : palette.textSecondary,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: Key('drawer_module_${module.name}'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onSelectModule(module);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      module.label,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        module == activeModule
+                            ? module.selectedIcon
+                            : module.icon,
+                        size: 20,
                         color: module == activeModule
                             ? palette.accentTextLight
-                            : palette.textPrimary,
+                            : palette.textSecondary,
                       ),
-                    ),
-                  ),
-                  if (module == activeModule)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.successBg,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: palette.successBorder),
-                      ),
-                      child: Text(
-                        'Aktif',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: palette.successText,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              module.label,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: module == activeModule
+                                    ? palette.accentTextLight
+                                    : palette.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              module == AppModule.archers
+                                  ? '$archerCount pemanah terdaftar'
+                                  : 'Catat · Riwayat · AI',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                ],
+                      if (module == activeModule)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.successBg,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: palette.successBorder),
+                          ),
+                          child: Text(
+                            'Aktif',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: palette.successText,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         const Divider(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
           child: Text(
             'NAVIGASI',
             style: TextStyle(
@@ -188,19 +233,27 @@ class KemanNavigationDrawer extends StatelessWidget {
             ),
           ),
         ),
-        for (final tab in TrackerTab.values)
-          NavigationDrawerDestination(
-            icon: Icon(tab.icon),
-            selectedIcon: Icon(tab.selectedIcon),
-            label: Text(tab.label),
-          ),
+        if (isArchers)
+          const NavigationDrawerDestination(
+            key: Key('drawer_nav_archers_list'),
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups),
+            label: Text('Daftar Pemanah'),
+          )
+        else
+          for (final tab in TrackerTab.values)
+            NavigationDrawerDestination(
+              icon: Icon(tab.icon),
+              selectedIcon: Icon(tab.selectedIcon),
+              label: Text(tab.label),
+            ),
         const NavigationDrawerDestination(
           key: Key('drawer_settings_item'),
           icon: Icon(Icons.settings_outlined),
           selectedIcon: Icon(Icons.settings),
           label: Text('Pengaturan & Data'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         const Divider(),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),

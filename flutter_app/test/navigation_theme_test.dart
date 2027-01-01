@@ -64,7 +64,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('nav_drawer')), findsOneWidget);
+    expect(find.text('Pemanah'), findsOneWidget);
     expect(find.text('Panahan'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('drawer_module_archers'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('drawer_module_archery'))).dy,
+      ),
+    );
     expect(find.text('Aktif'), findsOneWidget);
     expect(find.text('v$appVersionName'), findsOneWidget);
     expect(find.text('Segera'), findsNothing);

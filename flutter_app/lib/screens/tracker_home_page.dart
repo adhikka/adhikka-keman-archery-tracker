@@ -4,14 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/app_navigation.dart';
+import '../models/archer_profile.dart';
 import '../models/archery_session.dart';
 import '../services/ai_insight_client.dart';
 import '../services/csv_sanitizer.dart';
 import '../services/file_transfer_service.dart';
 import '../services/storage_service.dart';
 import '../theme/keman_theme.dart';
+import '../widgets/archer_form_sheet.dart';
 import '../widgets/bow_mark.dart';
 import '../widgets/keman_navigation_drawer.dart';
+import 'pemanah_screen.dart';
 import 'settings_data_page.dart';
 import 'tabs/ai_insight_tab.dart';
 import 'tabs/catat_tab.dart';
@@ -46,6 +49,10 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
 
   final ValueNotifier<List<ArcherySession>> _entriesNotifier =
       ValueNotifier<List<ArcherySession>>(<ArcherySession>[]);
+  final ValueNotifier<List<ArcherProfile>> _archersNotifier =
+      ValueNotifier<List<ArcherProfile>>(<ArcherProfile>[]);
+  final ValueNotifier<String?> _activeArcherIdNotifier =
+      ValueNotifier<String?>(null);
   final ValueNotifier<String> _backendUrlNotifier = ValueNotifier<String>('');
   final ValueNotifier<Set<String>> _hiddenDatesNotifier =
       ValueNotifier<Set<String>>(<String>{});
@@ -60,7 +67,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   final _notesCtrl = TextEditingController();
   final _aiFocusCtrl = TextEditingController();
 
-  final AppModule _activeModule = AppModule.archery;
+  AppModule _activeModule = AppModule.archery;
   TrackerTab _activeTab = TrackerTab.catat;
 
   String _selectedTechnique = defaultTechnique;
@@ -92,6 +99,20 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   );
 
   List<ArcherySession> get _entries => _entriesNotifier.value;
+  List<ArcherProfile> get _archers => _archersNotifier.value;
+
+  ArcherProfile? get _activeArcher {
+    final activeId = _activeArcherIdNotifier.value;
+    if (activeId == null) {
+      return null;
+    }
+    for (final a in _archers) {
+      if (a.id == activeId) {
+        return a;
+      }
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -125,6 +146,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
     _notesCtrl.dispose();
     _aiFocusCtrl.dispose();
     _entriesNotifier.dispose();
+    _archersNotifier.dispose();
+    _activeArcherIdNotifier.dispose();
     _backendUrlNotifier.dispose();
     _hiddenDatesNotifier.dispose();
     _hideTimelineRailNotifier.dispose();
@@ -134,14 +157,25 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
 
   Future<void> _bootstrap() async {
     final loadedEntries = await _storage.loadEntries();
+    final loadedArchers = await _storage.loadArchers();
+    final savedActiveArcherId = await _storage.loadActiveArcherId();
+    final savedActiveModule = await _storage.loadActiveModule();
     final savedUrl = await _storage.loadBackendUrl();
     final savedHiddenDates = await _storage.loadHiddenDates();
     final savedHideRail = await _storage.loadHideTimelineRail();
     if (!mounted) {
       return;
     }
+    final validActiveArcherId = savedActiveArcherId != null &&
+            loadedArchers.any((a) => a.id == savedActiveArcherId)
+        ? savedActiveArcherId
+        : (loadedArchers.isNotEmpty ? loadedArchers.first.id : null);
+
     setState(() {
       _entriesNotifier.value = loadedEntries;
+      _archersNotifier.value = loadedArchers;
+      _activeArcherIdNotifier.value = validActiveArcherId;
+      _activeModule = savedActiveModule;
       _backendUrlNotifier.value = savedUrl;
       _hiddenDatesNotifier.value = savedHiddenDates;
       _hideTimelineRailNotifier.value = savedHideRail;
@@ -151,6 +185,151 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
 
   void _setEntries(List<ArcherySession> next) {
     _entriesNotifier.value = next;
+  }
+
+  Future<void> _selectModule(AppModule module) async {
+    if (_activeModule != module) {
+      setState(() => _activeModule = module);
+    }
+    await _storage.saveActiveModule(module);
+  }
+
+  Future<void> _setActiveArcher(String? id) async {
+    _activeArcherIdNotifier.value = id;
+    if (mounted) {
+      setState(() {});
+    }
+    await _storage.saveActiveArcherId(id);
+  }
+
+  Future<void> _openAddArcherSheet() async {
+    final created = await showArcherFormSheet(
+      context: context,
+      existingArchers: _archers,
+    );
+    if (created == null || !mounted) {
+      return;
+    }
+    final next = <ArcherProfile>[..._archers, created];
+    _archersNotifier.value = next;
+    await _storage.saveArchers(next);
+    if (_activeArcherIdNotifier.value == null) {
+      await _setActiveArcher(created.id);
+    } else if (mounted) {
+      setState(() {});
+    }
+    _showToast('Pemanah "${created.name}" berhasil ditambahkan.');
+  }
+
+  Future<void> _openEditArcherSheet(ArcherProfile archer) async {
+    final updated = await showArcherFormSheet(
+      context: context,
+      existingArchers: _archers,
+      initialArcher: archer,
+    );
+    if (updated == null || !mounted) {
+      return;
+    }
+    final next = _archers
+        .map((item) => item.id == archer.id ? updated : item)
+        .toList();
+    _archersNotifier.value = next;
+    await _storage.saveArchers(next);
+    if (mounted) {
+      setState(() {});
+    }
+    _showToast('Profil "${updated.name}" diperbarui.');
+  }
+
+  Future<void> _confirmDeleteArcher(ArcherProfile archer) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Pemanah?'),
+        content: Text(
+          'Hapus "${archer.name}" (${archer.gmail}) beserta ${archer.bows.length} busur terdaftar dari perangkat ini? Riwayat skor latihan tidak ikut terhapus.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const Key('confirm_delete_archer_btn'),
+            style: FilledButton.styleFrom(
+              backgroundColor: KemanPalette.of(ctx).dangerSolid,
+              foregroundColor: KemanPalette.of(ctx).textPrimary,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Ya, Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final next = _archers.where((item) => item.id != archer.id).toList();
+    _archersNotifier.value = next;
+    await _storage.saveArchers(next);
+    if (_activeArcherIdNotifier.value == archer.id) {
+      await _setActiveArcher(next.isNotEmpty ? next.first.id : null);
+    } else if (mounted) {
+      setState(() {});
+    }
+    _showToast('Pemanah "${archer.name}" dihapus.', isWarning: true);
+  }
+
+  Future<void> _upsertBowForArcher(String archerId, ArcherBow bow) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final next = _archers.map((archer) {
+      if (archer.id != archerId) {
+        return archer;
+      }
+      final idx = archer.bows.indexWhere((b) => b.id == bow.id);
+      final updatedBows = List<ArcherBow>.from(archer.bows);
+      if (idx >= 0) {
+        updatedBows[idx] = bow;
+      } else {
+        updatedBows.add(bow);
+      }
+      return archer.copyWith(bows: updatedBows, updatedAt: nowIso);
+    }).toList();
+    _archersNotifier.value = next;
+    await _storage.saveArchers(next);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _removeBowFromArcher(String archerId, String bowId) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final next = _archers.map((archer) {
+      if (archer.id != archerId) {
+        return archer;
+      }
+      final updatedBows = archer.bows.where((b) => b.id != bowId).toList();
+      return archer.copyWith(bows: updatedBows, updatedAt: nowIso);
+    }).toList();
+    _archersNotifier.value = next;
+    await _storage.saveArchers(next);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _applyBowPreset(ArcherBow bow) {
+    setState(() {
+      _bowCtrl.text = bow.name;
+      if (bow.drawLengthIn != null) {
+        _drawLengthCtrl.text = bow.drawLengthPresetValue;
+      }
+    });
+    _showToast(
+      bow.specSummary.isNotEmpty
+          ? 'Busur diisi: ${bow.name} (${bow.specSummary}).'
+          : 'Busur diisi: ${bow.name}.',
+    );
   }
 
   Future<void> _hideDate(String dateWib) async {
@@ -757,7 +936,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       builder: (context, constraints) {
         final isDexWide = constraints.maxWidth >= 900;
 
-        final indexedContent = IndexedStack(
+        final panahanContent = IndexedStack(
           index: _activeTab.index,
           children: <Widget>[
             CatatTab(
@@ -776,6 +955,9 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               notesSanitizePreview: _notesSanitizePreview,
               todayEntries: todayEntries,
               expandedArrowSessionIds: _expandedArrowSessionIds,
+              activeArcher: _activeArcher,
+              onSelectBowPreset: _applyBowPreset,
+              onOpenArchers: () => _selectModule(AppModule.archers),
               onTechniqueChanged: (val) =>
                   setState(() => _selectedTechnique = val),
               onPickFormDate: () => _pickDate(
@@ -895,6 +1077,24 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
           ],
         );
 
+        final indexedContent = IndexedStack(
+          index: _activeModule.index,
+          children: <Widget>[
+            PemanahScreen(
+              isDexWide: isDexWide,
+              archers: _archers,
+              activeArcherId: _activeArcherIdNotifier.value,
+              onAddArcher: _openAddArcherSheet,
+              onEditArcher: _openEditArcherSheet,
+              onDeleteArcher: _confirmDeleteArcher,
+              onSetActiveArcher: _setActiveArcher,
+              onUpsertBow: _upsertBowForArcher,
+              onRemoveBow: _removeBowFromArcher,
+            ),
+            panahanContent,
+          ],
+        );
+
         final wrappedBody = DecoratedBox(
           decoration: BoxDecoration(
             gradient: RadialGradient(
@@ -913,22 +1113,30 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
         return CallbackShortcuts(
           bindings: <ShortcutActivator, VoidCallback>{
             const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-              if (_activeTab == TrackerTab.catat) {
+              if (_activeModule == AppModule.archery &&
+                  _activeTab == TrackerTab.catat) {
                 _saveSession();
               }
             },
             const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
-              if (_activeTab == TrackerTab.catat) {
+              if (_activeModule == AppModule.archery &&
+                  _activeTab == TrackerTab.catat) {
                 _saveSession();
               }
             },
+            const SingleActivator(LogicalKeyboardKey.digit0, control: true): () {
+              _selectModule(AppModule.archers);
+            },
             const SingleActivator(LogicalKeyboardKey.digit1, control: true): () {
+              _selectModule(AppModule.archery);
               setState(() => _activeTab = TrackerTab.catat);
             },
             const SingleActivator(LogicalKeyboardKey.digit2, control: true): () {
+              _selectModule(AppModule.archery);
               setState(() => _activeTab = TrackerTab.riwayat);
             },
             const SingleActivator(LogicalKeyboardKey.digit3, control: true): () {
+              _selectModule(AppModule.archery);
               setState(() => _activeTab = TrackerTab.aiInsight);
             },
             const SingleActivator(LogicalKeyboardKey.comma, control: true):
@@ -942,12 +1150,34 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               drawer: KemanNavigationDrawer(
                 activeModule: _activeModule,
                 activeTab: _activeTab,
+                archerCount: _archers.length,
                 themeMode: _themeModeNotifier.value,
-                onSelectTab: (tab) => setState(() => _activeTab = tab),
+                onSelectModule: _selectModule,
+                onSelectTab: (tab) {
+                  _selectModule(AppModule.archery);
+                  setState(() => _activeTab = tab);
+                },
                 onOpenSettings: _openSettingsPage,
                 onThemeModeChanged: _handleThemeModeChanged,
               ),
-              bottomNavigationBar: isDexWide ? null : _buildBottomNavBar(palette),
+              bottomNavigationBar:
+                  isDexWide || _activeModule == AppModule.archers
+                      ? null
+                      : _buildBottomNavBar(palette),
+              floatingActionButton:
+                  !isDexWide && _activeModule == AppModule.archers
+                      ? FloatingActionButton.extended(
+                          key: const Key('add_archer_fab'),
+                          backgroundColor: palette.accent,
+                          foregroundColor: palette.accentInk,
+                          onPressed: _openAddArcherSheet,
+                          icon: const Icon(Icons.add),
+                          label: const Text(
+                            'Tambah Pemanah',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        )
+                      : null,
               body: SafeArea(
                 top: isDexWide,
                 bottom: false,
@@ -976,6 +1206,9 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   }
 
   PreferredSizeWidget _buildMobileAppBar(KemanPalette palette) {
+    final subtitle = _activeModule == AppModule.archers
+        ? 'Pemanah · ${_archers.length} terdaftar'
+        : _activeTab.subtitle;
     return AppBar(
       titleSpacing: 4,
       leading: IconButton(
@@ -1004,7 +1237,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                   ),
                 ),
                 Text(
-                  _activeTab.subtitle,
+                  subtitle,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11.5,
@@ -1078,12 +1311,21 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
       ThemeMode.system => Icons.brightness_auto_outlined,
     };
 
+    final railIndex =
+        _activeModule == AppModule.archers ? 0 : 1 + _activeTab.index;
+
     return NavigationRail(
       key: const Key('nav_rail'),
-      selectedIndex: _activeTab.index,
+      selectedIndex: railIndex,
       labelType: NavigationRailLabelType.all,
-      onDestinationSelected: (idx) =>
-          setState(() => _activeTab = TrackerTab.values[idx]),
+      onDestinationSelected: (idx) {
+        if (idx == 0) {
+          _selectModule(AppModule.archers);
+        } else {
+          _selectModule(AppModule.archery);
+          setState(() => _activeTab = TrackerTab.values[idx - 1]);
+        }
+      },
       leading: Padding(
         padding: const EdgeInsets.only(top: 6, bottom: 14),
         child: Column(
@@ -1100,6 +1342,11 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
         ),
       ),
       destinations: <NavigationRailDestination>[
+        const NavigationRailDestination(
+          icon: Icon(Icons.groups_outlined),
+          selectedIcon: Icon(Icons.groups),
+          label: Text('Pemanah'),
+        ),
         for (final tab in TrackerTab.values)
           NavigationRailDestination(
             icon: Icon(tab.icon),
@@ -1140,6 +1387,9 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
   }
 
   Widget _buildDexHeader(KemanPalette palette) {
+    final headerTitle = _activeModule == AppModule.archers
+        ? 'Keman Tracker · Pemanah (${_archers.length})'
+        : 'Keman Tracker · ${_activeTab.subtitle}';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
       decoration: BoxDecoration(
@@ -1153,7 +1403,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Keman Tracker · ${_activeTab.subtitle}',
+                  headerTitle,
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -1162,7 +1412,7 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
                   ),
                 ),
                 Text(
-                  'Modul ${_activeModule.label} · Ctrl+1/2/3 pindah tab · Ctrl+, pengaturan',
+                  'Modul ${_activeModule.label} · Ctrl+0 Pemanah · Ctrl+1/2/3 Panahan · Ctrl+, pengaturan',
                   style: TextStyle(
                     fontSize: 12,
                     color: palette.textSecondary,

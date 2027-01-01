@@ -52,6 +52,21 @@ void main() {
     expect(second.value, isNot(contains(']]')));
   });
 
+  test('sanitizeText masks email addresses idempotently without breaking URL redaction', () {
+    final first = sanitizeText(
+      'Hubungi adhikka.keman@gmail.com atau url https://archer:rahasia@example.invalid:8443/log',
+    );
+    expect(first.value, contains('[REDACTED_EMAIL]'));
+    expect(first.value, contains('[REDACTED_CREDENTIAL]'));
+    expect(first.value, isNot(contains('adhikka.keman@gmail.com')));
+    expect(first.value, isNot(contains('rahasia')));
+    expect(first.categories, contains('email'));
+
+    final second = sanitizeText(first.value);
+    expect(second.redactedCount, equals(0));
+    expect(second.value, equals(first.value));
+  });
+
   test('sanitizeTrackerCsv forces sanitized_flag=true and mitigates formula injection', () {
     final header = csvColumns.join(',');
     final row = [
