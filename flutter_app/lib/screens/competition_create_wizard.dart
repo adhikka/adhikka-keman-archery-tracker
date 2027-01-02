@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/archer_profile.dart';
@@ -29,6 +30,9 @@ class _CompetitionCreateWizardState extends State<CompetitionCreateWizard> {
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _locationCtrl = TextEditingController();
   final TextEditingController _searchCtrl = TextEditingController();
+  final TextEditingController _roundCountCtrl = TextEditingController(text: '6');
+  final TextEditingController _arrowsPerRoundCtrl =
+      TextEditingController(text: '6');
 
   int _step = 0;
   String _dateWib = getTodayWib();
@@ -45,6 +49,8 @@ class _CompetitionCreateWizardState extends State<CompetitionCreateWizard> {
 
   String _searchQuery = '';
   String? _stepError;
+  String? _roundCountError;
+  String? _arrowsPerRoundError;
 
   @override
   void initState() {
@@ -65,6 +71,8 @@ class _CompetitionCreateWizardState extends State<CompetitionCreateWizard> {
     _nameCtrl.dispose();
     _locationCtrl.dispose();
     _searchCtrl.dispose();
+    _roundCountCtrl.dispose();
+    _arrowsPerRoundCtrl.dispose();
     super.dispose();
   }
 
@@ -112,6 +120,81 @@ class _CompetitionCreateWizardState extends State<CompetitionCreateWizard> {
     });
   }
 
+  int? _parseRange(String raw, int min, int max) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null || parsed < min || parsed > max) {
+      return null;
+    }
+    return parsed;
+  }
+
+  bool _validateStep2() {
+    final rounds = _parseRange(
+      _roundCountCtrl.text,
+      minCompetitionRounds,
+      maxCompetitionRounds,
+    );
+    final arrows = _parseRange(
+      _arrowsPerRoundCtrl.text,
+      minCompetitionArrowsPerRound,
+      maxCompetitionArrowsPerRound,
+    );
+    setState(() {
+      _roundCountError = rounds == null
+          ? 'Masukkan angka $minCompetitionRounds–$maxCompetitionRounds.'
+          : null;
+      _arrowsPerRoundError = arrows == null
+          ? 'Masukkan angka $minCompetitionArrowsPerRound–$maxCompetitionArrowsPerRound.'
+          : null;
+      if (rounds != null && arrows != null) {
+        _roundCount = rounds;
+        _arrowsPerRound = arrows;
+        _stepError = null;
+      } else {
+        _stepError =
+            'Pastikan jumlah rambahan dan anak panah per rambahan bernilai 1–500.';
+      }
+    });
+    return rounds != null && arrows != null;
+  }
+
+  void _applyRoundCount(int value) {
+    final clamped = value.clamp(minCompetitionRounds, maxCompetitionRounds);
+    setState(() {
+      _roundCount = clamped;
+      _roundCountCtrl.value = TextEditingValue(
+        text: '$clamped',
+        selection: TextSelection.collapsed(offset: '$clamped'.length),
+      );
+      _roundCountError = null;
+      if (_arrowsPerRoundError == null) {
+        _stepError = null;
+      }
+    });
+  }
+
+  void _applyArrowsPerRound(int value) {
+    final clamped = value.clamp(
+      minCompetitionArrowsPerRound,
+      maxCompetitionArrowsPerRound,
+    );
+    setState(() {
+      _arrowsPerRound = clamped;
+      _arrowsPerRoundCtrl.value = TextEditingValue(
+        text: '$clamped',
+        selection: TextSelection.collapsed(offset: '$clamped'.length),
+      );
+      _arrowsPerRoundError = null;
+      if (_roundCountError == null) {
+        _stepError = null;
+      }
+    });
+  }
+
   void _handleNext() {
     if (_step == 0) {
       if (_nameCtrl.text.trim().isEmpty) {
@@ -129,6 +212,9 @@ class _CompetitionCreateWizardState extends State<CompetitionCreateWizard> {
       return;
     }
     if (_step == 1) {
+      if (!_validateStep2()) {
+        return;
+      }
       setState(() {
         _stepError = null;
         _step = 2;
@@ -506,49 +592,126 @@ class _CompetitionCreateWizardState extends State<CompetitionCreateWizard> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Text(
-                'Jumlah Rambahan (${isKnockout ? 'Kualifikasi' : 'Kumulatif'})',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textSecondary,
+              const SizedBox(height: 14),
+              _NumericRangeField(
+                label:
+                    'Jumlah Rambahan (${isKnockout ? 'Kualifikasi' : 'Kumulatif'})',
+                controller: _roundCountCtrl,
+                fieldKey: const Key('comp_round_count_field'),
+                decButtonKey: const Key('comp_round_dec_btn'),
+                incButtonKey: const Key('comp_round_inc_btn'),
+                presetKeyPrefix: 'comp_round_preset_',
+                presets: const <int>[3, 5, 6, 7, 10],
+                min: minCompetitionRounds,
+                max: maxCompetitionRounds,
+                selectedValue: _parseRange(
+                  _roundCountCtrl.text,
+                  minCompetitionRounds,
+                  maxCompetitionRounds,
                 ),
+                errorText: _roundCountError,
+                onChanged: (raw) {
+                  final parsed = _parseRange(
+                    raw,
+                    minCompetitionRounds,
+                    maxCompetitionRounds,
+                  );
+                  setState(() {
+                    if (raw.trim().isEmpty) {
+                      _roundCountError = null;
+                    } else if (parsed == null) {
+                      _roundCountError =
+                          'Masukkan angka $minCompetitionRounds–$maxCompetitionRounds.';
+                    } else {
+                      _roundCount = parsed;
+                      _roundCountError = null;
+                      if (_arrowsPerRoundError == null) {
+                        _stepError = null;
+                      }
+                    }
+                  });
+                },
+                onStep: (delta) {
+                  final current = int.tryParse(_roundCountCtrl.text.trim()) ??
+                      _roundCount;
+                  _applyRoundCount(current + delta);
+                },
+                onPresetSelected: _applyRoundCount,
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final r in const <int>[3, 5, 6, 7, 10])
-                    ChoiceChip(
-                      label: Text('$r'),
-                      selected: _roundCount == r,
-                      onSelected: (_) => setState(() => _roundCount = r),
-                    ),
-                ],
+              const SizedBox(height: 14),
+              _NumericRangeField(
+                label: 'Anak Panah per Rambahan',
+                controller: _arrowsPerRoundCtrl,
+                fieldKey: const Key('comp_arrows_per_round_field'),
+                decButtonKey: const Key('comp_arrows_dec_btn'),
+                incButtonKey: const Key('comp_arrows_inc_btn'),
+                presetKeyPrefix: 'comp_arrows_preset_',
+                presets: const <int>[3, 5, 6, 12],
+                min: minCompetitionArrowsPerRound,
+                max: maxCompetitionArrowsPerRound,
+                selectedValue: _parseRange(
+                  _arrowsPerRoundCtrl.text,
+                  minCompetitionArrowsPerRound,
+                  maxCompetitionArrowsPerRound,
+                ),
+                errorText: _arrowsPerRoundError,
+                onChanged: (raw) {
+                  final parsed = _parseRange(
+                    raw,
+                    minCompetitionArrowsPerRound,
+                    maxCompetitionArrowsPerRound,
+                  );
+                  setState(() {
+                    if (raw.trim().isEmpty) {
+                      _arrowsPerRoundError = null;
+                    } else if (parsed == null) {
+                      _arrowsPerRoundError =
+                          'Masukkan angka $minCompetitionArrowsPerRound–$maxCompetitionArrowsPerRound.';
+                    } else {
+                      _arrowsPerRound = parsed;
+                      _arrowsPerRoundError = null;
+                      if (_roundCountError == null) {
+                        _stepError = null;
+                      }
+                    }
+                  });
+                },
+                onStep: (delta) {
+                  final current =
+                      int.tryParse(_arrowsPerRoundCtrl.text.trim()) ??
+                          _arrowsPerRound;
+                  _applyArrowsPerRound(current + delta);
+                },
+                onPresetSelected: _applyArrowsPerRound,
               ),
               const SizedBox(height: 12),
-              Text(
-                'Anak Panah per Rambahan',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final a in const <int>[3, 5, 6, 12])
-                    ChoiceChip(
-                      label: Text('$a'),
-                      selected: _arrowsPerRound == a,
-                      onSelected: (_) => setState(() => _arrowsPerRound = a),
+              Builder(
+                builder: (_) {
+                  final validRounds = _parseRange(
+                    _roundCountCtrl.text,
+                    minCompetitionRounds,
+                    maxCompetitionRounds,
+                  );
+                  final validArrows = _parseRange(
+                    _arrowsPerRoundCtrl.text,
+                    minCompetitionArrowsPerRound,
+                    maxCompetitionArrowsPerRound,
+                  );
+                  final summaryText = validRounds != null && validArrows != null
+                      ? 'Rentang 1–500 · Total: ${validRounds * validArrows} panah / peserta'
+                      : 'Rentang 1–500 untuk rambahan dan anak panah per rambahan';
+                  return Text(
+                    summaryText,
+                    style: TextStyle(
+                      fontFamily:
+                          validRounds != null && validArrows != null
+                              ? 'monospace'
+                              : null,
+                      fontSize: 11.5,
+                      color: palette.textMuted,
                     ),
-                ],
+                  );
+                },
               ),
             ],
           ),
@@ -1051,6 +1214,174 @@ class _FormatRadioCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _NumericRangeField extends StatelessWidget {
+  const _NumericRangeField({
+    required this.label,
+    required this.controller,
+    required this.fieldKey,
+    required this.decButtonKey,
+    required this.incButtonKey,
+    required this.presetKeyPrefix,
+    required this.presets,
+    required this.min,
+    required this.max,
+    required this.selectedValue,
+    required this.errorText,
+    required this.onChanged,
+    required this.onStep,
+    required this.onPresetSelected,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final Key fieldKey;
+  final Key decButtonKey;
+  final Key incButtonKey;
+  final String presetKeyPrefix;
+  final List<int> presets;
+  final int min;
+  final int max;
+  final int? selectedValue;
+  final String? errorText;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<int> onStep;
+  final ValueChanged<int> onPresetSelected;
+
+  Widget _stepperButton(
+    KemanPalette palette, {
+    required Key key,
+    required String tooltip,
+    required String symbol,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: palette.elevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: palette.borderStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Text(
+                symbol,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = KemanPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ),
+            Text(
+              '$min–$max',
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 11,
+                color: palette.textMuted,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            _stepperButton(
+              palette,
+              key: decButtonKey,
+              tooltip: 'Kurangi $label',
+              symbol: '−',
+              onTap: () => onStep(-1),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                key: fieldKey,
+                controller: controller,
+                textAlign: TextAlign.center,
+                keyboardType: TextInputType.number,
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(3),
+                ],
+                onChanged: onChanged,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: '$min–$max',
+                  errorText: errorText,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _stepperButton(
+              palette,
+              key: incButtonKey,
+              tooltip: 'Tambah $label',
+              symbol: '+',
+              onTap: () => onStep(1),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: <Widget>[
+            for (final preset in presets)
+              ChoiceChip(
+                key: Key('$presetKeyPrefix$preset'),
+                label: Text('$preset'),
+                selected: selectedValue == preset,
+                onSelected: (_) => onPresetSelected(preset),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

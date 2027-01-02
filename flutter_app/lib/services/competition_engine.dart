@@ -12,7 +12,7 @@ List<QualificationStanding> computeStandings(CompetitionEvent event) {
       event.qualificationScores[p.archerId] ?? const <QualificationRoundScore>[],
     )..sort((a, b) => a.roundNumber.compareTo(b.roundNumber));
 
-    final arrowsShot = rounds.fold<int>(0, (s, r) => s + r.values.length);
+    final arrowsShot = rounds.fold<int>(0, (s, r) => s + r.arrowCount);
     final totalHits = rounds.fold<int>(0, (s, r) => s + r.hits);
     final totalPoints = rounds.fold<int>(0, (s, r) => s + r.points);
     final lastRoundTotal = rounds.isEmpty

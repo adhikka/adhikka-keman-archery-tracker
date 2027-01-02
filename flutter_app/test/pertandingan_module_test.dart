@@ -328,6 +328,81 @@ void main() {
       expect(decoded.participants.length, 2);
       expect(decoded.participants.first.displayName, 'Ahmad Fauzan');
     });
+
+    test('CompetitionEvent.fromJson supports 1–500 rounds/arrows and clamps out-of-range values', () {
+      final baseJson = _baseEvent(
+        roundCount: 500,
+        arrowsPerRound: 500,
+        participants: _participantsFrom(_sampleArchers(2)),
+      ).toJson();
+      final maxDecoded = CompetitionEvent.fromJson(baseJson);
+      expect(maxDecoded.roundCount, 500);
+      expect(maxDecoded.arrowsPerRound, 500);
+
+      final lowJson = Map<String, dynamic>.from(baseJson)
+        ..['roundCount'] = 0
+        ..['arrowsPerRound'] = -5;
+      final lowDecoded = CompetitionEvent.fromJson(lowJson);
+      expect(lowDecoded.roundCount, 1);
+      expect(lowDecoded.arrowsPerRound, 1);
+
+      final highJson = Map<String, dynamic>.from(baseJson)
+        ..['roundCount'] = 999
+        ..['arrowsPerRound'] = 750;
+      final highDecoded = CompetitionEvent.fromJson(highJson);
+      expect(highDecoded.roundCount, 500);
+      expect(highDecoded.arrowsPerRound, 500);
+    });
+
+    test('QualificationRoundScore summary entry round-trips JSON and updates computeStandings accurately', () {
+      const summary = QualificationRoundScore(
+        roundNumber: 1,
+        values: <int>[],
+        summaryHits: 85,
+        summaryPoints: 720,
+        arrowCountOverride: 100,
+      );
+      expect(summary.isSummaryEntry, isTrue);
+      expect(summary.arrowCount, 100);
+      expect(summary.hits, 85);
+      expect(summary.points, 720);
+
+      final decoded = QualificationRoundScore.fromJson(
+        jsonDecode(jsonEncode(summary.toJson())) as Map<String, dynamic>,
+      );
+      expect(decoded.isSummaryEntry, isTrue);
+      expect(decoded.values, isEmpty);
+      expect(decoded.arrowCount, 100);
+      expect(decoded.hits, 85);
+      expect(decoded.points, 720);
+
+      var event = _baseEvent(
+        format: CompetitionFormat.cumulativeHitCount,
+        scoringMode: CompetitionScoringMode.targetPoints,
+        roundCount: 2,
+        arrowsPerRound: 100,
+        participants: _participantsFrom(_sampleArchers(2)),
+      );
+      event = saveQualificationRound(event, 'arc-1', decoded);
+      event = saveQualificationRound(
+        event,
+        'arc-2',
+        const QualificationRoundScore(
+          roundNumber: 1,
+          values: <int>[],
+          summaryHits: 90,
+          summaryPoints: 720,
+          arrowCountOverride: 100,
+        ),
+      );
+
+      final standings = computeStandings(event);
+      expect(standings.map((s) => s.participant.archerId).toList(),
+          <String>['arc-2', 'arc-1']);
+      expect(standings.first.arrowsShot, 100);
+      expect(standings.first.totalPoints, 720);
+      expect(standings.first.totalHits, 90);
+    });
   });
 
   group('Pertandingan widget tests', () {
@@ -762,6 +837,258 @@ void main() {
       expect(sf1.winnerId, sf1.participantB!.archerId);
       expect(sf1.shootOffWinnerId, sf1.participantB!.archerId);
       expect(finalMatch.participantA?.archerId, sf1.participantB!.archerId);
+    });
+
+    testWidgets('Wizard Step 2 validates 1–500 bounds and accepts free values, steppers, and presets', (
+      WidgetTester tester,
+    ) async {
+      final storage = StorageService();
+      final archers = _sampleArchers(2);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        storageKeyActiveModule: 'competitions',
+      });
+      await storage.saveArchers(archers);
+
+      tester.view.physicalSize = const Size(412 * 3, 915 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(KemanTrackerApp(storageService: storage));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('create_competition_fab')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('comp_name_field')),
+        'Maraton 500 Panah',
+      );
+      await tester.enterText(
+        find.byKey(const Key('comp_location_field')),
+        'Lapangan Terbuka',
+      );
+      await tester.tap(find.byKey(const Key('wizard_next_btn')));
+      await tester.pumpAndSettle();
+
+      final roundField = find.byKey(const Key('comp_round_count_field'));
+      final arrowsField = find.byKey(const Key('comp_arrows_per_round_field'));
+      final nextBtn = find.byKey(const Key('wizard_next_btn'));
+
+      // Kosong harus diblokir saat klik Lanjut
+      await tester.ensureVisible(roundField);
+      await tester.enterText(roundField, '');
+      await tester.pumpAndSettle();
+      await tester.tap(nextBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Masukkan angka 1–500.'), findsOneWidget);
+
+      // 0 dan 501 harus ditolak
+      await tester.enterText(roundField, '0');
+      await tester.enterText(arrowsField, '501');
+      await tester.pumpAndSettle();
+      await tester.tap(nextBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Masukkan angka 1–500.'), findsNWidgets(2));
+
+      // Preset dan stepper berfungsi
+      await tester.ensureVisible(find.byKey(const Key('comp_round_preset_10')));
+      await tester.tap(find.byKey(const Key('comp_round_preset_10')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('comp_round_inc_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(roundField).controller?.text,
+        '11',
+      );
+      await tester.tap(find.byKey(const Key('comp_round_dec_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(roundField).controller?.text,
+        '10',
+      );
+
+      // Input bebas 150 × 250 -> ringkasan total & lanjut
+      await tester.enterText(roundField, '150');
+      await tester.enterText(arrowsField, '250');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Rentang 1–500 · Total: 37500 panah / peserta'),
+        findsOneWidget,
+      );
+
+      // Batas maksimum 500 × 500 -> lolos ke Langkah 3
+      await tester.enterText(roundField, '500');
+      await tester.enterText(arrowsField, '500');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Rentang 1–500 · Total: 250000 panah / peserta'),
+        findsOneWidget,
+      );
+
+      await tester.tap(nextBtn);
+      await tester.pumpAndSettle();
+
+      for (final a in archers) {
+        final tile = find.byKey(Key('wizard_pick_archer_${a.id}'));
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const Key('wizard_submit_btn')));
+      await tester.pumpAndSettle();
+
+      final saved = await storage.loadCompetitions();
+      expect(saved.single.roundCount, 500);
+      expect(saved.single.arrowsPerRound, 500);
+      expect(find.textContaining('500 rambahan × 500 panah'), findsOneWidget);
+    });
+
+    testWidgets('High-volume 100x100 score sheet supports jump stepper, Total Langsung default, and paginated Per-Panah on mobile and DeX', (
+      WidgetTester tester,
+    ) async {
+      final storage = StorageService();
+      final ptsEvent = _baseEvent(
+        id: 'cmp-big-pts',
+        format: CompetitionFormat.cumulativeHitCount,
+        scoringMode: CompetitionScoringMode.targetPoints,
+        roundCount: 100,
+        arrowsPerRound: 100,
+        participants: _participantsFrom(_sampleArchers(2)),
+      );
+      final hitEvent = _baseEvent(
+        id: 'cmp-big-hit',
+        format: CompetitionFormat.cumulativeHitCount,
+        scoringMode: CompetitionScoringMode.hitMiss,
+        roundCount: 50,
+        arrowsPerRound: 50,
+        participants: _participantsFrom(_sampleArchers(2)),
+      );
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        storageKeyActiveModule: 'competitions',
+      });
+      await storage.saveCompetitions(<CompetitionEvent>[ptsEvent, hitEvent]);
+
+      tester.view.physicalSize = const Size(412 * 3, 915 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(KemanTrackerApp(storageService: storage));
+      await tester.pumpAndSettle();
+
+      // Uji Poin Target 100x100
+      await tester.tap(find.byKey(const Key('comp_card_cmp-big-pts')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('input_qual_score_arc-1')));
+      await tester.pumpAndSettle();
+
+      // Otomatis pakai stepper lompat rambahan & mode Total Langsung
+      expect(find.byKey(const Key('round_jump_field')), findsOneWidget);
+      expect(find.byKey(const Key('round_summary_points_field')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('round_next_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('round_jump_field')))
+            .controller
+            ?.text,
+        '2',
+      );
+      await tester.enterText(find.byKey(const Key('round_jump_field')), '10');
+      await tester.pumpAndSettle();
+      expect(find.text('Simpan Rambahan 10'), findsOneWidget);
+
+      // Uji validasi konsistensi Jumlah Kena
+      await tester.enterText(
+        find.byKey(const Key('round_summary_points_field')),
+        '720',
+      );
+      await tester.enterText(
+        find.byKey(const Key('round_summary_hits_field')),
+        '10',
+      );
+      await tester.ensureVisible(find.byKey(const Key('round_score_save_btn')));
+      await tester.tap(find.byKey(const Key('round_score_save_btn')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('tidak konsisten'), findsOneWidget);
+
+      // Simpan dengan hits valid (85 kena, 720 poin)
+      await tester.enterText(
+        find.byKey(const Key('round_summary_hits_field')),
+        '85',
+      );
+      await tester.tap(find.byKey(const Key('round_score_save_btn')));
+      await tester.pumpAndSettle();
+
+      var updated = (await storage.loadCompetitions())
+          .firstWhere((e) => e.id == 'cmp-big-pts');
+      final savedRound = updated.qualificationScores['arc-1']!.single;
+      expect(savedRound.roundNumber, 10);
+      expect(savedRound.isSummaryEntry, isTrue);
+      expect(savedRound.values, isEmpty);
+      expect(savedRound.points, 720);
+      expect(savedRound.hits, 85);
+      expect(savedRound.arrowCount, 100);
+      expect(computeStandings(updated).first.arrowsShot, 100);
+
+      // Buka ulang -> switch ke Per-Panah berhalaman (24 panah/halaman)
+      await tester.tap(find.byKey(const Key('input_qual_score_arc-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('round_input_mode_segmented')),
+          matching: find.text('Per-Panah'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Panah 1–24 / 100'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('arrow_page_next_btn')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Panah 25–48 / 100'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tutup'));
+      await tester.pumpAndSettle();
+
+      // Kembali & uji Hit/Miss 50x50
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('comp_card_cmp-big-hit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('input_qual_score_arc-1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('round_summary_hits_field')),
+        '42',
+      );
+      await tester.ensureVisible(find.byKey(const Key('round_score_save_btn')));
+      await tester.tap(find.byKey(const Key('round_score_save_btn')));
+      await tester.pumpAndSettle();
+
+      updated = (await storage.loadCompetitions())
+          .firstWhere((e) => e.id == 'cmp-big-hit');
+      expect(updated.qualificationScores['arc-1']!.single.hits, 42);
+      expect(updated.qualificationScores['arc-1']!.single.arrowCount, 50);
+
+      // Cek Samsung DeX 1280x800 Light mode bebas overflow
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        KemanTrackerApp(
+          storageService: storage,
+          initialThemeMode: ThemeMode.light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('input_qual_score_arc-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('round_jump_field')), findsOneWidget);
+      expect(find.byKey(const Key('round_summary_points_field')), findsOneWidget);
     });
   });
 }

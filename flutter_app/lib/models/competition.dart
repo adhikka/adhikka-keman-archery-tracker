@@ -10,6 +10,11 @@ String _randomHex(int length) {
   ).join();
 }
 
+const int minCompetitionRounds = 1;
+const int maxCompetitionRounds = 500;
+const int minCompetitionArrowsPerRound = 1;
+const int maxCompetitionArrowsPerRound = 500;
+
 String generateCompetitionId([String? dateWib]) {
   final compactDate = (dateWib ?? getTodayWib()).replaceAll('-', '');
   return 'cmp-$compactDate-${_randomHex(8)}';
@@ -145,17 +150,35 @@ class QualificationRoundScore {
   const QualificationRoundScore({
     required this.roundNumber,
     required this.values,
+    this.summaryHits,
+    this.summaryPoints,
+    this.arrowCountOverride,
   });
 
   final int roundNumber;
   final List<int> values;
+  final int? summaryHits;
+  final int? summaryPoints;
+  final int? arrowCountOverride;
 
-  int get hits => values.where((v) => v > 0).length;
-  int get points => values.fold<int>(0, (sum, v) => sum + v);
+  bool get isSummaryEntry =>
+      values.isEmpty && (summaryHits != null || summaryPoints != null);
+  int get arrowCount =>
+      values.isNotEmpty ? values.length : (arrowCountOverride ?? 0);
+  int get hits => values.isNotEmpty
+      ? values.where((v) => v > 0).length
+      : (summaryHits ?? 0);
+  int get points => values.isNotEmpty
+      ? values.fold<int>(0, (sum, v) => sum + v)
+      : (summaryPoints ?? 0);
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'roundNumber': roundNumber,
         'values': values,
+        if (summaryHits != null) 'summaryHits': summaryHits,
+        if (summaryPoints != null) 'summaryPoints': summaryPoints,
+        if (arrowCountOverride != null)
+          'arrowCountOverride': arrowCountOverride,
       };
 
   factory QualificationRoundScore.fromJson(Map<String, dynamic> map) {
@@ -163,9 +186,13 @@ class QualificationRoundScore {
     final vals = rawVals is List<dynamic>
         ? rawVals.map((v) => int.tryParse('$v') ?? 0).toList()
         : <int>[];
+    int? parseOptInt(Object? raw) => raw == null ? null : int.tryParse('$raw');
     return QualificationRoundScore(
       roundNumber: int.tryParse('${map['roundNumber'] ?? 1}') ?? 1,
       values: vals,
+      summaryHits: parseOptInt(map['summaryHits']),
+      summaryPoints: parseOptInt(map['summaryPoints']),
+      arrowCountOverride: parseOptInt(map['arrowCountOverride']),
     );
   }
 }
@@ -554,9 +581,10 @@ class CompetitionEvent {
       scoringMode: CompetitionScoringMode.fromKey(map['scoringMode']),
       knockoutRule: KnockoutMatchRule.fromKey(map['knockoutRule']),
       status: CompetitionStatus.fromKey(map['status']),
-      roundCount: (int.tryParse('${map['roundCount'] ?? 6}') ?? 6).clamp(1, 20),
-      arrowsPerRound:
-          (int.tryParse('${map['arrowsPerRound'] ?? 6}') ?? 6).clamp(1, 24),
+      roundCount: (int.tryParse('${map['roundCount'] ?? 6}') ?? 6)
+          .clamp(minCompetitionRounds, maxCompetitionRounds),
+      arrowsPerRound: (int.tryParse('${map['arrowsPerRound'] ?? 6}') ?? 6)
+          .clamp(minCompetitionArrowsPerRound, maxCompetitionArrowsPerRound),
       bracketSize: int.tryParse('${map['bracketSize'] ?? 8}') ?? 8,
       participants: participants,
       qualificationScores: qualScores,
