@@ -1,7 +1,7 @@
 # Use Case Diagrams & Use Case Stories — Keman Tracker
 
 Dokumen ini memetakan **aktor**, **diagram alur utama (Mermaid)**, dan **cerita use case (`UC-01`–`UC-11`)** untuk **Keman Tracker** pada baseline:
-- **Flutter Native Android (`feat/flutter-archery-tracker`):** `v1.3.0+6` (`id.adhikka.keman.tracker`, Samsung Galaxy S26+ & Samsung DeX)
+- **Flutter Native Android (`feat/flutter-archery-tracker`):** `v1.3.1+7` (`id.adhikka.keman.tracker`, Samsung Galaxy S26+ & Samsung DeX)
 - **Web MVP + Node.js/Docker AI Proxy (`feat/archery-tracker-mvp`):** Frontend ES Module + `POST /api/tracker-insight` (`API_ONLY=true` di container)
 
 > Dokumen ini dipelihara bersama `AGENTS.md` dan `README.md` melalui skill **`/main-docs-sync`** setiap kali fitur, alur navigasi, kontrak data, atau batas keamanan berubah.
@@ -32,7 +32,7 @@ flowchart LR
     GeminiAPI(["Gemini API"])
     GitHubCI(["GitHub Actions CI & Releases"])
 
-    subgraph System["Keman Tracker (v1.3.0)"]
+    subgraph System["Keman Tracker (v1.3.1)"]
         subgraph Profiles["Profil Pemanah (Modul #1)"]
             UC10(["UC-10: Kelola Profil Pemanah & Busur Terstruktur"])
         end
@@ -237,7 +237,7 @@ sequenceDiagram
 - **Aktor:** Pemanah, Penyimpanan Lokal.
 - **Prasyarat:** Aplikasi berjalan pada Galaxy S26+ (`< 900dp`) atau Samsung DeX (`≥ 900dp`).
 - **Alur Utama:**
-  1. Pada mobile, tombol menu `AppBar` membuka **`NavigationDrawer`** dengan 3 modul aktif berurutan (**#1 `Pemanah`**, **#2 `Panahan`**, **#3 `Pertandingan`**), navigasi kontekstual (`Daftar Pemanah`, `Catat`/`Riwayat`/`AI Insight`, atau `Daftar Acara`), **`Pengaturan & Data`**, versi `v1.3.0`, dan pemilih tema. Bottom **`NavigationBar`** (3 tab) hanya tampil saat modul **`Panahan`** aktif.
+  1. Pada mobile, tombol menu `AppBar` membuka **`NavigationDrawer`** dengan 3 modul aktif berurutan (**#1 `Pemanah`**, **#2 `Panahan`**, **#3 `Pertandingan`**), navigasi kontekstual (`Daftar Pemanah`, `Catat`/`Riwayat`/`AI Insight`, atau `Daftar Acara`), **`Pengaturan & Data`**, versi `v1.3.1`, dan pemilih tema. Bottom **`NavigationBar`** (3 tab) hanya tampil saat modul **`Panahan`** aktif.
   2. Pada Samsung DeX (`≥ 900dp`), **`NavigationRail`** kiri memuat 5 destinasi (**`Pemanah`**, **`Catat`**, **`Riwayat`**, **`AI Insight`**, **`Pertandingan`**), dengan tata letak 2 kolom cerdas serta pintasan `Ctrl+0`, `Ctrl+1/2/3`, `Ctrl+4`, `Ctrl+,`, dan `Ctrl+Enter`.
   3. Perpindahan antar modul maupun tab menggunakan **`IndexedStack`** sehingga isian `A1..An` setengah jalan maupun request AI aktif tetap utuh; modul terakhir yang dibuka disimpan pada `keman_active_module_v1`.
   4. Pemanah memilih tema **`Gelap`** (Obsidian & Brass), **`Terang`** (Parchment & Deep Bronze), atau **`Sistem`** dari Drawer atau **`Pengaturan & Data`**; pilihan tersimpan pada kunci `keman_theme_mode_v1`.
@@ -286,15 +286,22 @@ sequenceDiagram
   1. Hub **`Pertandingan`** menampilkan filter chip status (**`Semua`**, **`Berlangsung`**, **`Akan Datang`**, **`Selesai`**), daftar kartu acara (progres atau Juara 1), dan empty state dengan tombol buat acara baru (pada Samsung DeX `≥ 900dp` tampil master-detail 2 kolom).
   2. Pengguna mengetuk FAB **`Buat Pertandingan`** (atau tombol **`Buat`** di DeX) untuk membuka wizard layar penuh 3 langkah:
      - **Langkah 1 (`Info Acara`):** mengisi `Nama Pertandingan *`, `Tanggal Acara *` (date picker WIB), dan `Lokasi Acara *`.
-     - **Langkah 2 (`Format Pertandingan`):** memilih format **`Hitungan Perkenaan Kumulatif`** atau **`Kualifikasi + Gugur Head-to-Head`**, mode skor (**`Hit / Miss (1/0)`** atau **`Poin Target (0–10)`**), jumlah rambahan & panah per rambahan, serta (khusus gugur) ukuran bagan (`Top 4`/`Top 8`/`Top 16`) dan aturan laga (**`Sistem Set (Target 6 Poin)`** default atau **`Total Kumulatif (1 Rambahan)`**).
+     - **Langkah 2 (`Format Pertandingan`):** memilih format **`Hitungan Perkenaan Kumulatif`** atau **`Kualifikasi + Gugur Head-to-Head`**, mode skor (**`Hit / Miss (1/0)`** atau **`Poin Target (0–10)`**), **`Jumlah Rambahan`** & **`Anak Panah per Rambahan`** dengan **rentang input bebas `1–500`** (kolom angka `digitsOnly` maks. 3 digit, tombol stepper `−`/`+`, chip preset cepat `[3, 5, 6, 7, 10]` & `[3, 5, 6, 12]`, serta ringkasan dinamis total panah/peserta), serta (khusus gugur) ukuran bagan (`Top 4`/`Top 8`/`Top 16`) dan aturan laga (**`Sistem Set (Target 6 Poin)`** default atau **`Total Kumulatif (1 Rambahan)`**).
      - **Langkah 3 (`Pilih Peserta`):** mencari dan memilih minimal **2** peserta dari modul **`Pemanah`** (beserta pemilihan busur per peserta lewat dropdown), atau mengetuk **`Pemanah Baru`** untuk menambah profil secara *inline* (`showArcherFormSheet`). **Alamat Gmail tidak pernah disalin, disimpan, atau ditampilkan di modul `Pertandingan`.**
-  3. Di layar detail acara, pengguna mencatat skor kualifikasi/kumulatif rambahan demi rambahan melalui bottom sheet (toggle **`Hit/Miss`** atau tombol cepat **`0–10`**). Mesin `CompetitionEngine` menghitung peringkat secara otomatis beserta *tie-break* (poin/hits/rambahan terakhir/urutan peserta).
-  4. Untuk format **Kumulatif**, acara otomatis berstatus **`Selesai`** dan menampilkan kartu **Podium (`Juara 1 / 2 / 3`)** begitu seluruh rambahan peserta lengkap.
-  5. Untuk format **Kualifikasi + Gugur Head-to-Head**, pengguna mengetuk **`Buat Bagan Gugur dari Kualifikasi`** untuk menyusun seeding standar panahan, propagasi **`BYE`** otomatis (bila jumlah peserta bukan pangkat 2), dan slot **`Perebutan Juara 3`**. Skor tiap laga dimasukkan sesuai aturan acara (`Sistem Set` `2/1/0` → `6` dengan *shoot-off* saat `5–5`, atau `Total Kumulatif 1 Rambahan` dengan *shoot-off* saat seri). Pemenang/kalah Semifinal maju otomatis ke `Final` & `Perebutan Juara 3`, lalu status berubah ke **`Selesai`** dan Podium ditampilkan (termasuk fallback Juara 3 tunggal pada bagan 3 peserta dengan `BYE`).
-  6. Data pertandingan tersimpan *offline-first* pada kunci `keman_competitions_v1`.
+  3. Di layar detail acara, pengguna mencatat skor kualifikasi/kumulatif rambahan demi rambahan melalui bottom sheet skalabel (hingga `500 × 500`):
+     - Untuk `roundCount ≤ 12`, pilih rambahan via `ChoiceChip` `R1..Rn`; untuk `roundCount > 12`, gunakan stepper kompak **`◀ Rambahan [X] / N ▶`** + input lompat nomor dan status `Tersimpan`/`Belum diisi`.
+     - Toggle **`Per-Panah` | `Total Langsung`** tersedia untuk semua ukuran (otomatis default **`Total Langsung`** saat `arrowsPerRound > 36`). Mode **`Per-Panah`** otomatis dipaginasi **24 panah per halaman** saat `> 24` panah. Mode **`Total Langsung`** menyimpan ringkasan kompak (`values: []`, `summaryHits`, `summaryPoints`, `arrowCountOverride`) untuk menjaga ukuran `SharedPreferences` tetap kecil (pada `Poin Target`, **`Total Skor 0–10N`** wajib + **`Jumlah Kena 0–N`** opsional untuk *tie-break*).
+     - Mesin `CompetitionEngine` menghitung peringkat secara otomatis berbasis `r.arrowCount` beserta *tie-break* (poin/hits/rambahan terakhir/urutan peserta).
+  4. **Menambahkan `Pemanah` Selama `Pertandingan` Belum Selesai (`v1.3.1+7`):** pada kartu **`Daftar Peserta (N)`** (tab **`Peserta`** mobile & panel kanan DeX untuk kedua format), selama `status != completed`, tombol **`Tambah Peserta`** membuka bottom sheet untuk memilih 1 atau lebih pemanah dari modul **`Pemanah`** yang belum terdaftar (pencarian nama/busur, dropdown busur, **nol Gmail**) atau membuat **`Pemanah Baru`** *inline*. Peserta baru otomatis masuk ke **`Daftar Peserta`** & **`Peringkat Kualifikasi`** (`0/N rambahan`) **tanpa menghapus bagan gugur yang sudah berjalan**; catatan informatif muncul bila bagan sudah aktif agar panitia dapat mengetuk **`Perbarui Bagan Gugur dari Kualifikasi`** bila ingin menyusun ulang bagan.
+  5. Untuk format **Kumulatif**, acara otomatis berstatus **`Selesai`** dan menampilkan kartu **Podium (`Juara 1 / 2 / 3`)** begitu seluruh rambahan peserta lengkap.
+  6. Untuk format **Kualifikasi + Gugur Head-to-Head**, pengguna mengetuk **`Buat Bagan Gugur dari Kualifikasi`** untuk menyusun seeding standar panahan, propagasi **`BYE`** otomatis (bila jumlah peserta bukan pangkat 2), dan slot **`Perebutan Juara 3`**. Skor tiap laga dimasukkan sesuai aturan acara (`Sistem Set` `2/1/0` → `6` dengan *shoot-off* saat `5–5`, atau `Total Kumulatif 1 Rambahan` dengan *shoot-off* saat seri). Pemenang/kalah Semifinal maju otomatis ke `Final` & `Perebutan Juara 3`, lalu status berubah ke **`Selesai`** dan Podium ditampilkan (termasuk fallback Juara 3 tunggal pada bagan 3 peserta dengan `BYE`).
+  7. Data pertandingan tersimpan *offline-first* pada kunci `keman_competitions_v1`.
 - **Alternatif / Penanganan Error:**
+  - Kolom **`Jumlah Rambahan`** / **`Anak Panah per Rambahan`** yang kosong atau di luar **`1–500`** menampilkan error inline **`Masukkan angka 1–500.`** dan memblokir tombol **`Lanjut`** (tanpa auto-clamp mendadak saat mengetik).
+  - Pada mode **`Total Langsung`** `Poin Target`, jika `Jumlah Kena` diisi tidak konsisten (`hits > totalPoints` atau `totalPoints > hits * 10`), penyimpanan ditolak dengan pesan error inline; jika dikosongkan, dihitung aman sebagai `ceil(totalPoints / 10)`.
+  - Tombol **`Tambah Peserta`** otomatis disembunyikan saat pertandingan berstatus **`Selesai`**, dan `addCompetitionParticipants()` mencegah duplikasi `archerId` serta mengabaikan penambahan pada acara yang sudah selesai.
   - Jumlah peserta `< 2` atau nama/lokasi kosong memblokir kelanjutan langkah wizard.
   - Membuat ulang bagan saat sudah ada laga selesai meminta konfirmasi terlebih dahulu (`Buat Ulang Bagan?`).
   - Menghapus acara wajib melalui dialog konfirmasi **`Hapus Pertandingan?`** sebelum pop/hapus (`AlertDialog`) dan tidak menghapus profil pemanah maupun riwayat latihan.
   - Skor seri `5–5` (`Sistem Set`) atau total sama (`Total Kumulatif`) mewajibkan pemilihan pemenang **`Shoot-Off`** sebelum hasil laga dapat disimpan.
-- **Kriteria Penerimaan:** Seluruh alur wizard 3 langkah, input skor Kumulatif, bagan gugur `Sistem Set` maupun `Total Kumulatif` (termasuk `BYE`, *shoot-off*, `Perebutan Juara 3`, dan podium) berjalan penuh secara offline, nol kemunculan `@gmail.com` pada UI maupun JSON `keman_competitions_v1`, dan bebas *overflow* pada `412×915` maupun `1280×800` di mode Gelap dan Terang.
+- **Kriteria Penerimaan:** Seluruh alur wizard 3 langkah (termasuk rentang bebas `1–500`), lembar skor skalabel `500 × 500`, penambahan peserta baru selama pertandingan belum selesai (dengan bagan tetap utuh dan tombol tersembunyi saat `Selesai`), serta bagan gugur `Sistem Set` maupun `Total Kumulatif` berjalan penuh secara offline dengan nol kemunculan `@gmail.com` pada UI maupun JSON `keman_competitions_v1`, dan bebas *overflow* pada `412×915` maupun `1280×800` di mode Gelap dan Terang.
