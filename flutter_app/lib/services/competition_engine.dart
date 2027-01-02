@@ -486,3 +486,29 @@ CompetitionPodium computePodium(CompetitionEvent event) {
 
   return CompetitionPodium(first: first, second: second, third: third);
 }
+
+/// Menambahkan peserta baru ke pertandingan yang belum selesai (tanpa duplikasi & tanpa menghapus bagan berjalan).
+CompetitionEvent addCompetitionParticipants(
+  CompetitionEvent event,
+  List<CompetitionParticipant> additions,
+) {
+  if (event.status == CompetitionStatus.completed || additions.isEmpty) {
+    return event;
+  }
+  final seenIds = event.participants.map((p) => p.archerId).toSet();
+  final uniqueNew = <CompetitionParticipant>[];
+  for (final p in additions) {
+    if (p.archerId.trim().isEmpty || seenIds.contains(p.archerId)) {
+      continue;
+    }
+    seenIds.add(p.archerId);
+    uniqueNew.add(p);
+  }
+  if (uniqueNew.isEmpty) {
+    return event;
+  }
+  return event.copyWith(
+    participants: <CompetitionParticipant>[...event.participants, ...uniqueNew],
+    updatedAt: DateTime.now().toUtc().toIso8601String(),
+  );
+}

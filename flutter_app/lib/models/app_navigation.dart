@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'archery_session.dart';
 
-const String appVersionName = '1.3.0';
-const String appVersionLabel = '1.3.0+6';
+const String appVersionName = '1.3.1';
+const String appVersionLabel = '1.3.1+7';
 const String appPackageId = 'id.adhikka.keman.tracker';
 
 /// Modul aplikasi di Navigation Drawer & NavigationRail (urutan tampil sesuai deklarasi).

@@ -403,6 +403,53 @@ void main() {
       expect(standings.first.totalPoints, 720);
       expect(standings.first.totalHits, 90);
     });
+
+    test('addCompetitionParticipants deduplicates, preserves bracket/scores, and ignores completed events', () {
+      final allArchers = _sampleArchers(4);
+      var event = _baseEvent(
+        format: CompetitionFormat.qualificationKnockout,
+        roundCount: 2,
+        arrowsPerRound: 3,
+        bracketSize: 4,
+        participants: _participantsFrom(allArchers.take(2).toList()),
+      );
+      event = saveQualificationRound(
+        event,
+        'arc-1',
+        const QualificationRoundScore(roundNumber: 1, values: <int>[1, 1, 0]),
+      );
+      final bracket = generateKnockoutBracket(event, computeStandings(event));
+      event = event.copyWith(
+        status: CompetitionStatus.ongoing,
+        bracketMatches: bracket,
+      );
+
+      final additions = <CompetitionParticipant>[
+        _participantsFrom(<ArcherProfile>[allArchers[1]]).single, // duplikat peserta lama
+        _participantsFrom(<ArcherProfile>[allArchers[2]]).single,
+        _participantsFrom(<ArcherProfile>[allArchers[2]]).single, // duplikat dalam additions
+        _participantsFrom(<ArcherProfile>[allArchers[3]]).single,
+      ];
+      final updated = addCompetitionParticipants(event, additions);
+      expect(updated.participants.map((p) => p.archerId).toList(),
+          <String>['arc-1', 'arc-2', 'arc-3', 'arc-4']);
+      expect(updated.qualificationScores['arc-1']?.single.hits, 2);
+      expect(updated.bracketMatches.length, event.bracketMatches.length);
+      expect(updated.status, CompetitionStatus.ongoing);
+
+      // Event selesai tidak boleh ditambah peserta
+      final finished = updated.copyWith(status: CompetitionStatus.completed);
+      final afterFinished = addCompetitionParticipants(
+        finished,
+        <CompetitionParticipant>[
+          const CompetitionParticipant(
+            archerId: 'arc-late',
+            displayName: 'Telat',
+          ),
+        ],
+      );
+      expect(afterFinished.participants.length, 4);
+    });
   });
 
   group('Pertandingan widget tests', () {
@@ -1089,6 +1136,136 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('round_jump_field')), findsOneWidget);
       expect(find.byKey(const Key('round_summary_points_field')), findsOneWidget);
+    });
+
+    testWidgets('Adds existing and inline Pemanah during active Pertandingan (mobile & DeX) and hides button when completed', (
+      WidgetTester tester,
+    ) async {
+      final storage = StorageService();
+      final archers = _sampleArchers(4);
+      var ongoingEvent = _baseEvent(
+        id: 'cmp-add-part-01',
+        format: CompetitionFormat.qualificationKnockout,
+        roundCount: 1,
+        arrowsPerRound: 3,
+        bracketSize: 4,
+        participants: _participantsFrom(archers.take(2).toList()),
+      );
+      ongoingEvent = ongoingEvent.copyWith(
+        status: CompetitionStatus.ongoing,
+        bracketMatches:
+            generateKnockoutBracket(ongoingEvent, computeStandings(ongoingEvent)),
+      );
+      final doneEvent = _baseEvent(
+        id: 'cmp-done-01',
+        format: CompetitionFormat.cumulativeHitCount,
+        roundCount: 1,
+        arrowsPerRound: 3,
+        participants: _participantsFrom(archers.take(2).toList()),
+      ).copyWith(status: CompetitionStatus.completed);
+
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        storageKeyActiveModule: 'competitions',
+      });
+      await storage.saveArchers(archers);
+      await storage.saveCompetitions(<CompetitionEvent>[ongoingEvent, doneEvent]);
+
+      tester.view.physicalSize = const Size(412 * 3, 915 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(KemanTrackerApp(storageService: storage));
+      await tester.pumpAndSettle();
+
+      // Buka acara berlangsung -> tab Peserta
+      await tester.tap(find.byKey(const Key('comp_card_cmp-add-part-01')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Peserta'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('detail_add_participants_btn')), findsOneWidget);
+      expect(find.byKey(const Key('bracket_outdated_notice')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('detail_add_participants_btn')));
+      await tester.pumpAndSettle();
+
+      // Peserta lama (arc-1, arc-2) tidak muncul & nol Gmail tampil
+      expect(find.byKey(const Key('add_part_pick_arc-1')), findsNothing);
+      expect(find.byKey(const Key('add_part_pick_arc-2')), findsNothing);
+      expect(find.byKey(const Key('add_part_pick_arc-3')), findsOneWidget);
+      expect(find.textContaining('@gmail.com'), findsNothing);
+
+      // Pilih arc-3 & buat pemanah baru inline "Zaki Pratama"
+      await tester.tap(find.byKey(const Key('add_part_pick_arc-3')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('add_part_new_archer_btn')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('archer_name_field')),
+        'Zaki Pratama',
+      );
+      await tester.enterText(
+        find.byKey(const Key('archer_gmail_field')),
+        'zaki.pratama@gmail.com',
+      );
+      await tester.ensureVisible(find.byKey(const Key('save_archer_btn')));
+      await tester.tap(find.byKey(const Key('save_archer_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Zaki Pratama'), findsOneWidget);
+      expect(find.textContaining('@gmail.com'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('add_part_confirm_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Daftar Peserta (4)'), findsOneWidget);
+      expect(find.text('Zaki Pratama'), findsOneWidget);
+      expect(find.textContaining('@gmail.com'), findsNothing);
+
+      // Pindah ke tab Kualifikasi -> peserta baru siap diinput skor
+      await tester.tap(find.text('Kualifikasi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Zaki Pratama'), findsOneWidget);
+      expect(find.textContaining('0/1 rambahan'), findsWidgets);
+
+      final savedComps = await storage.loadCompetitions();
+      final savedOngoing =
+          savedComps.firstWhere((c) => c.id == 'cmp-add-part-01');
+      expect(savedOngoing.participants.length, 4);
+      expect(savedOngoing.bracketMatches.length, ongoingEvent.bracketMatches.length);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        (prefs.getString(storageKeyCompetitions) ?? '').contains('@gmail.com'),
+        isFalse,
+      );
+
+      // Acara selesai -> tombol Tambah Peserta tidak tampil
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('comp_card_cmp-done-01')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Peserta'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detail_add_participants_btn')), findsNothing);
+
+      // Cek Samsung DeX 1280x800 Light mode bebas overflow
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        KemanTrackerApp(
+          storageService: storage,
+          initialThemeMode: ThemeMode.light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Daftar Peserta (4)'), findsOneWidget);
+      expect(find.byKey(const Key('detail_add_participants_btn')), findsOneWidget);
+      expect(find.textContaining('@gmail.com'), findsNothing);
     });
   });
 }

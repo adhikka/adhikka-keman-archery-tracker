@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/archer_profile.dart';
 import '../models/competition.dart';
 import '../services/competition_engine.dart';
 import '../theme/keman_theme.dart';
+import '../widgets/add_competition_participants_sheet.dart';
 import '../widgets/competition_score_sheets.dart';
 import '../widgets/keman_common_widgets.dart';
 
@@ -13,12 +15,16 @@ class CompetitionDetailScreen extends StatelessWidget {
     super.key,
     required this.competitionId,
     required this.competitionsListenable,
+    required this.archersListenable,
+    required this.onAddArcherInline,
     required this.onUpdateCompetition,
     required this.onDeleteCompetition,
   });
 
   final String competitionId;
   final ValueListenable<List<CompetitionEvent>> competitionsListenable;
+  final ValueListenable<List<ArcherProfile>> archersListenable;
+  final Future<ArcherProfile?> Function() onAddArcherInline;
   final ValueChanged<CompetitionEvent> onUpdateCompetition;
   final Future<bool> Function(CompetitionEvent) onDeleteCompetition;
 
@@ -60,11 +66,16 @@ class CompetitionDetailScreen extends StatelessWidget {
             ],
           ),
           body: SafeArea(
-            child: CompetitionDetailView(
-              event: activeEvent,
-              isDexWide: false,
-              onUpdateCompetition: onUpdateCompetition,
-              onDeleteCompetition: handleDelete,
+            child: ValueListenableBuilder<List<ArcherProfile>>(
+              valueListenable: archersListenable,
+              builder: (context, archers, _) => CompetitionDetailView(
+                event: activeEvent,
+                isDexWide: false,
+                availableArchers: archers,
+                onAddArcherInline: onAddArcherInline,
+                onUpdateCompetition: onUpdateCompetition,
+                onDeleteCompetition: handleDelete,
+              ),
             ),
           ),
         );
@@ -79,12 +90,16 @@ class CompetitionDetailView extends StatefulWidget {
     super.key,
     required this.event,
     required this.isDexWide,
+    required this.availableArchers,
+    required this.onAddArcherInline,
     required this.onUpdateCompetition,
     required this.onDeleteCompetition,
   });
 
   final CompetitionEvent event;
   final bool isDexWide;
+  final List<ArcherProfile> availableArchers;
+  final Future<ArcherProfile?> Function() onAddArcherInline;
   final ValueChanged<CompetitionEvent> onUpdateCompetition;
   final VoidCallback onDeleteCompetition;
 
@@ -182,6 +197,26 @@ class _CompetitionDetailViewState extends State<CompetitionDetailView> {
     widget.onUpdateCompetition(updated);
   }
 
+  Future<void> _openAddParticipantsSheet() async {
+    if (widget.event.status == CompetitionStatus.completed) {
+      return;
+    }
+    final existingIds = widget.event.participants
+        .map((p) => p.archerId)
+        .toSet();
+    final added = await showAddCompetitionParticipantsSheet(
+      context: context,
+      availableArchers: widget.availableArchers,
+      existingParticipantIds: existingIds,
+      onAddArcherInline: widget.onAddArcherInline,
+    );
+    if (added == null || added.isEmpty || !mounted) {
+      return;
+    }
+    final updated = addCompetitionParticipants(widget.event, added);
+    widget.onUpdateCompetition(updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = KemanPalette.of(context);
@@ -202,7 +237,7 @@ class _CompetitionDetailViewState extends State<CompetitionDetailView> {
               _buildPodiumCard(palette, podium),
             ],
             const SizedBox(height: 12),
-            if (_isKnockout)
+            if (_isKnockout) ...<Widget>[
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -216,8 +251,10 @@ class _CompetitionDetailViewState extends State<CompetitionDetailView> {
                     child: _buildBracketSection(palette, event, isWide: true),
                   ),
                 ],
-              )
-            else ...<Widget>[
+              ),
+              const SizedBox(height: 12),
+              _buildParticipantsSection(palette, event),
+            ] else ...<Widget>[
               _buildStandingsSection(palette, event, standings),
               const SizedBox(height: 12),
               _buildParticipantsSection(palette, event),
@@ -895,18 +932,82 @@ class _CompetitionDetailViewState extends State<CompetitionDetailView> {
   }
 
   Widget _buildParticipantsSection(KemanPalette palette, CompetitionEvent event) {
+    final canAddParticipants = event.status != CompetitionStatus.completed;
+    final showBracketNotice =
+        _isKnockout && canAddParticipants && event.bracketMatches.isNotEmpty;
+
     return KemanSectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            'Daftar Peserta (${event.participants.length})',
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              Text(
+                'Daftar Peserta (${event.participants.length})',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
+              ),
+              if (canAddParticipants)
+                FilledButton.icon(
+                  key: const Key('detail_add_participants_btn'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.accent,
+                    foregroundColor: palette.accentInk,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: _openAddParticipantsSheet,
+                  icon: const Icon(Icons.person_add_alt_1, size: 17),
+                  label: const Text(
+                    'Tambah Peserta',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
           ),
+          if (showBracketNotice) ...<Widget>[
+            const SizedBox(height: 10),
+            Container(
+              key: const Key('bracket_outdated_notice'),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: palette.bannerBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: palette.borderAccent),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    Icons.info_outline,
+                    size: 16,
+                    color: palette.bannerText,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Bagan gugur sudah berjalan. Peserta yang ditambahkan masuk ke Kualifikasi tanpa menghapus bagan — ketuk "Perbarui Bagan Gugur dari Kualifikasi" bila ingin menyusun ulang bagan.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.bannerText,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           for (final p in event.participants) ...<Widget>[
             Container(

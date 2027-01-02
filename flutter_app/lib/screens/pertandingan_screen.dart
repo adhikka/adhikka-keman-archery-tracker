@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/archer_profile.dart';
 import '../models/competition.dart';
 import '../services/competition_engine.dart';
 import '../theme/keman_theme.dart';
@@ -11,6 +12,8 @@ class PertandinganScreen extends StatefulWidget {
     super.key,
     required this.isDexWide,
     required this.competitions,
+    required this.availableArchers,
+    required this.onAddArcherInline,
     required this.onCreateCompetition,
     required this.onOpenCompetitionMobile,
     required this.onUpdateCompetition,
@@ -19,6 +22,8 @@ class PertandinganScreen extends StatefulWidget {
 
   final bool isDexWide;
   final List<CompetitionEvent> competitions;
+  final List<ArcherProfile> availableArchers;
+  final Future<ArcherProfile?> Function() onAddArcherInline;
   final VoidCallback onCreateCompetition;
   final ValueChanged<CompetitionEvent> onOpenCompetitionMobile;
   final ValueChanged<CompetitionEvent> onUpdateCompetition;
@@ -147,6 +152,8 @@ class _PertandinganScreenState extends State<PertandinganScreen> {
                       : CompetitionDetailView(
                           event: selected,
                           isDexWide: true,
+                          availableArchers: widget.availableArchers,
+                          onAddArcherInline: widget.onAddArcherInline,
                           onUpdateCompetition: widget.onUpdateCompetition,
                           onDeleteCompetition: () =>
                               widget.onDeleteCompetition(selected),

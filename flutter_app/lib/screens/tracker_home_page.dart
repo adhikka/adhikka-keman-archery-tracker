@@ -440,6 +440,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
         builder: (_) => CompetitionDetailScreen(
           competitionId: event.id,
           competitionsListenable: _competitionsNotifier,
+          archersListenable: _archersNotifier,
+          onAddArcherInline: _addArcherInline,
           onUpdateCompetition: _updateCompetition,
           onDeleteCompetition: _confirmDeleteCompetition,
         ),
@@ -1210,6 +1212,8 @@ class _TrackerHomePageState extends State<TrackerHomePage> {
             PertandinganScreen(
               isDexWide: isDexWide,
               competitions: _competitions,
+              availableArchers: _archers,
+              onAddArcherInline: _addArcherInline,
               onCreateCompetition: () =>
                   _openCreateCompetitionWizard(isDexWide: isDexWide),
               onOpenCompetitionMobile: _openCompetitionDetailMobile,
